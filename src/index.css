@@ -1,0 +1,117 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #0B0B0D;
+  --color-gold: #D4AF37;
+  --color-gold-light: #E8C96A;
+  --color-silver: #C0C0C0;
+  --color-crimson: #E63946;
+  --color-royal: #2563EB;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle metallic surface accents & glassmorphism */
+.gold-gradient-text {
+  background: linear-gradient(135deg, #F3DC8A 0%, #D4AF37 50%, #B38A1F 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.gold-btn {
+  background: linear-gradient(135deg, #E2C15A 0%, #D4AF37 55%, #B8911E 100%);
+  color: #0B0B0D;
+  box-shadow: 0 6px 20px -8px rgba(212, 175, 55, 0.55);
+}
+
+.gold-btn:hover {
+  background: linear-gradient(135deg, #EDD073 0%, #DFBC4A 55%, #C59D26 100%);
+}
+
+.glass-panel {
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(192, 192, 192, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 175, 55, 0.45);
+}
+
+/* Thermal & A4 print stylesheet */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-receipt,
+  #printable-receipt *,
+  #printable-report,
+  #printable-report * {
+    visibility: visible;
+  }
+  #printable-receipt {
+    position: fixed;
+    left: 0;
+    top: 0;
+    margin: 0;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  #printable-receipt[data-width="80mm"] {
+    width: 80mm !important;
+    padding: 4mm !important;
+  }
+  #printable-receipt[data-width="58mm"] {
+    width: 58mm !important;
+    padding: 2mm !important;
+  }
+  #printable-receipt[data-width="a4"] {
+    width: 210mm !important;
+    padding: 16mm !important;
+  }
+  #printable-report {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100% !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    padding: 12mm !important;
+  }
+  @page {
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

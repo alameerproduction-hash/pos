@@ -1,0 +1,6 @@
+{
+  "name": "MUDASSAR KITCHEN",
+  "description": "Premium Restaurant POS & Management System for MUDASSAR KITCHEN with real-time KDS, table floor management, inventory & recipe deduction, analytics, and role-based access control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
