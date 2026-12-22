@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Clock,
   CreditCard,
+  Flame,
   History,
+  MapPin,
   Minus,
   PauseCircle,
   Plus,
@@ -10,6 +13,7 @@ import {
   Search,
   Send,
   ShoppingBag,
+  Sparkles,
   Trash2,
   UserPlus,
   Users,
@@ -21,6 +25,7 @@ import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
 import { db, generateSafeId, handleFirestoreError, OperationType } from '../lib/firebase';
 import { formatCurrency, formatDateTime } from '../lib/format';
+import { calculateOrderTotals } from '../lib/discounts';
 import {
   Order,
   OrderItem,
@@ -64,6 +69,8 @@ export function POSPage() {
   const [orderType, setOrderType] = useState<OrderType>('dine_in');
   const [selectedTableId, setSelectedTableId] = useState<string>('');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
+  const [deliveryAddress, setDeliveryAddress] = useState<string>('');
+  const [isPriority, setIsPriority] = useState<boolean>(false);
   const [cart, setCart] = useState<OrderItem[]>([]);
   const [orderDiscount, setOrderDiscount] = useState<number>(0);
   const [orderNote, setOrderNote] = useState('');
@@ -97,8 +104,17 @@ export function POSPage() {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
       if (!p.available) return false;
-      if (selectedCategory !== 'all' && p.categoryId !== selectedCategory) return false;
-      if (q && !p.name.toLowerCase().includes(q) && !(p.sku || '').toLowerCase().includes(q)) {
+      if (selectedCategory === 'signature') {
+        if (!p.popular && !p.recommended) return false;
+      } else if (selectedCategory !== 'all' && p.categoryId !== selectedCategory) {
+        return false;
+      }
+      if (
+        q &&
+        !p.name.toLowerCase().includes(q) &&
+        !(p.sku || '').toLowerCase().includes(q) &&
+        !p.categoryName.toLowerCase().includes(q)
+      ) {
         return false;
       }
       return true;
@@ -106,27 +122,35 @@ export function POSPage() {
   }, [products, selectedCategory, search]);
 
   const totals = useMemo(() => {
-    const subtotal = cart.reduce(
-      (sum, item) => sum + (item.unitPrice + (item.variantDelta || 0) + (item.addOns || []).reduce((a, b) => a + b.price, 0)) * item.quantity,
-      0
-    );
-    const itemDiscountTotal = cart.reduce((sum, item) => sum + (Number(item.itemDiscount) || 0), 0);
-    const safeOrderDiscount = Math.max(0, Number(orderDiscount) || 0);
-    const taxable = Math.max(0, subtotal - itemDiscountTotal - safeOrderDiscount);
-    const taxRate = settings.taxEnabled ? Number(settings.taxRate) || 0 : 0;
-    const taxAmount = Math.round((taxable * taxRate) / 100);
-    const grandTotal = Math.max(0, taxable + taxAmount);
-    const costTotal = cart.reduce((sum, item) => sum + (Number(item.costPrice) || 0) * item.quantity, 0);
+    const normalizedItems: OrderItem[] = cart.map((item) => ({
+      ...item,
+      unitPrice:
+        item.unitPrice +
+        (item.variantDelta || 0) +
+        (item.addOns || []).reduce((a, b) => a + b.price, 0),
+    }));
+    const res = calculateOrderTotals({
+      items: normalizedItems,
+      orderType,
+      orderDiscountManual: orderDiscount,
+      customerEligibleForWelcome: false,
+      settings,
+    });
     return {
-      subtotal,
-      itemDiscountTotal,
-      orderDiscount: safeOrderDiscount,
-      taxRate,
-      taxAmount,
-      grandTotal,
-      costTotal,
+      subtotal: res.subtotal,
+      itemDiscountTotal: res.itemDiscountTotal,
+      autoDiscountAmount: res.autoDiscountAmount,
+      autoDiscountLabel: res.autoDiscountLabel,
+      autoDiscountPercent: res.autoDiscountPercent,
+      orderDiscount: res.orderDiscountTotal,
+      serviceChargeAmount: res.serviceChargeAmount,
+      deliveryChargeAmount: res.deliveryChargeAmount,
+      taxRate: res.taxRate,
+      taxAmount: res.taxAmount,
+      grandTotal: res.grandTotal,
+      costTotal: res.costTotal,
     };
-  }, [cart, orderDiscount, settings.taxEnabled, settings.taxRate]);
+  }, [cart, orderType, orderDiscount, settings]);
 
   const heldOrders = useMemo(
     () => orders.filter((o) => o.status === 'held'),
@@ -160,7 +184,6 @@ export function POSPage() {
     const addOnSum = addOns.reduce((s, a) => s + a.price, 0);
     const unitEffective = product.price + (variant?.priceDelta ?? 0) + addOnSum;
 
-    // Merge identical simple lines
     const mergeKey = `${product.id}_${variant?.name || ''}_${addOns.map((a) => a.name).sort().join(',')}_${note}_${discount}`;
     setCart((prev) => {
       const idx = prev.findIndex(
@@ -231,6 +254,8 @@ export function POSPage() {
     setEditingOrderId(undefined);
     setSelectedTableId('');
     setSelectedCustomerId('');
+    setDeliveryAddress('');
+    setIsPriority(false);
   };
 
   const buildOrderBase = (status: Order['status'], paymentStatus: Order['paymentStatus']) => {
@@ -239,6 +264,7 @@ export function POSPage() {
     const cust = customers.find((c) => c.id === selectedCustomerId);
     return {
       orderType,
+      orderSource: 'pos' as const,
       status,
       paymentStatus,
       tableId: orderType === 'dine_in' ? tbl?.id : undefined,
@@ -246,10 +272,16 @@ export function POSPage() {
       customerId: cust?.id,
       customerName: cust?.name,
       customerPhone: cust?.phone,
+      deliveryAddress: orderType === 'delivery' ? deliveryAddress.trim() || undefined : undefined,
+      isPriority: isPriority || undefined,
       items: cart,
       subtotal: totals.subtotal,
       itemDiscountTotal: totals.itemDiscountTotal,
       orderDiscount: totals.orderDiscount,
+      discountLabel: totals.autoDiscountLabel || undefined,
+      discountPercent: totals.autoDiscountPercent || undefined,
+      serviceChargeAmount: totals.serviceChargeAmount,
+      deliveryChargeAmount: totals.deliveryChargeAmount,
       taxRate: totals.taxRate,
       taxAmount: totals.taxAmount,
       grandTotal: totals.grandTotal,
@@ -278,6 +310,10 @@ export function POSPage() {
     if (cart.length === 0) return;
     if (orderType === 'dine_in' && !selectedTableId) {
       notify('Select a table for dine-in order', 'error');
+      return;
+    }
+    if (orderType === 'delivery' && !deliveryAddress.trim()) {
+      notify('Enter a delivery address for this order', 'error');
       return;
     }
     setProcessing(true);
@@ -348,6 +384,8 @@ export function POSPage() {
     setOrderType(order.orderType);
     setSelectedTableId(order.tableId || '');
     setSelectedCustomerId(order.customerId || '');
+    setDeliveryAddress(order.deliveryAddress || '');
+    setIsPriority(Boolean(order.isPriority));
     setOrderDiscount(order.orderDiscount || 0);
     setOrderNote(order.notes || '');
     setEditingOrderId(order.id);
@@ -401,19 +439,19 @@ export function POSPage() {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[calc(100vh-5.5rem)]">
-      {/* Left: Catalog */}
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[calc(100vh-6rem)]">
+      {/* Left: Compact High-Density Menu Grid */}
       <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-3 min-w-0">
-        {/* Search & quick drawers */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 min-w-[200px]">
+        {/* Search & Quick Drawers */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[180px]">
             <Search className="h-4 w-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search dishes or SKU…"
-              className={`${inputClass} pl-10 py-2`}
+              placeholder="Search dishes, category, or SKU…"
+              className={`${inputClass} pl-10 py-2 rounded-xl`}
             />
           </div>
           <button
@@ -434,28 +472,40 @@ export function POSPage() {
           </button>
         </div>
 
-        {/* Category Filter Tabs */}
+        {/* Category Filter Tabs (14 categories + All + Signature) */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           <button
             type="button"
             onClick={() => setSelectedCategory('all')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               selectedCategory === 'all'
                 ? 'gold-btn'
-                : 'bg-white dark:bg-[#141418] border border-black/[0.08] dark:border-white/[0.08] text-neutral-600 dark:text-neutral-300 hover:border-[#D4AF37]/40'
+                : 'glass-surface text-neutral-600 dark:text-neutral-300 hover:border-[#D4AF37]/45'
             }`}
           >
-            All Items
+            All ({products.filter((p) => p.available).length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('signature')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-all cursor-pointer ${
+              selectedCategory === 'signature'
+                ? 'gold-btn'
+                : 'glass-surface text-[#9F7A13] dark:text-[#F0D67D] hover:border-[#D4AF37]/50'
+            }`}
+          >
+            <Sparkles className="h-3 w-3" />
+            Signature
           </button>
           {activeCategories.map((cat) => (
             <button
               key={cat.id}
               type="button"
               onClick={() => setSelectedCategory(cat.id)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                 selectedCategory === cat.id
                   ? 'gold-btn'
-                  : 'bg-white dark:bg-[#141418] border border-black/[0.08] dark:border-white/[0.08] text-neutral-600 dark:text-neutral-300 hover:border-[#D4AF37]/40'
+                  : 'glass-surface text-neutral-600 dark:text-neutral-300 hover:border-[#D4AF37]/45'
               }`}
             >
               {cat.name}
@@ -463,70 +513,91 @@ export function POSPage() {
           ))}
         </div>
 
-        {/* Touch-friendly Product Grid */}
+        {/* Compact Luxury Product Grid */}
         {filteredProducts.length === 0 ? (
-          <div className="flex-1 rounded-2xl border border-dashed border-black/15 dark:border-white/15 flex flex-col items-center justify-center p-10 text-center">
+          <div className="flex-1 rounded-2xl glass-surface border-dashed flex flex-col items-center justify-center p-10 text-center">
             <ShoppingBag className="h-8 w-8 text-neutral-400 mb-3" />
-            <p className="text-sm font-medium">No available products found</p>
+            <p className="font-display text-sm font-bold">No available products found</p>
             <p className="text-xs text-neutral-500 mt-1">
-              Add menu items in Menu Management or adjust your search filter.
+              Load the 14-category catalog from Dashboard or adjust your filter.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 content-start overflow-y-auto pr-0.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 content-start overflow-y-auto pr-0.5 pb-4">
             {filteredProducts.map((prod) => (
-              <button
+              <motion.button
                 key={prod.id}
                 type="button"
+                whileTap={{ scale: 0.96 }}
                 onClick={() => handleProductClick(prod)}
-                className="group text-left rounded-2xl overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#121216] hover:border-[#D4AF37]/60 transition-all active:scale-[0.98] flex flex-col cursor-pointer"
+                className="group text-left rounded-2xl overflow-hidden glass-surface glass-card-interactive flex flex-col cursor-pointer"
               >
-                <div className="aspect-[4/3] w-full overflow-hidden bg-[#141418]">
+                <div className="relative h-20 w-full overflow-hidden bg-[#121319] shrink-0">
                   <DishImage
                     src={prod.imageUrl}
                     alt={prod.name}
                     className="w-full h-full group-hover:scale-105 transition-transform duration-300"
                   />
+                  {(prod.popular || prod.recommended) && (
+                    <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-black/65 border border-[#D4AF37]/60 flex items-center justify-center text-[#F0D67D]">
+                      <Sparkles className="h-2.5 w-2.5" />
+                    </span>
+                  )}
                 </div>
-                <div className="p-3 flex-1 flex flex-col justify-between">
+                <div className="p-2.5 flex-1 flex flex-col justify-between gap-1">
                   <div>
-                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                    <p className="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">
                       {prod.categoryName}
                     </p>
-                    <p className="text-sm font-semibold text-[#111114] dark:text-white leading-snug line-clamp-2 mt-0.5">
+                    <p className="text-xs font-bold text-[#0E0F14] dark:text-white leading-snug line-clamp-2 mt-0.5">
                       {prod.name}
                     </p>
                   </div>
-                  <p className="mt-2 font-mono text-sm font-semibold tabular-nums text-[#9F7A13] dark:text-[#E8C96A]">
+                  <p className="num-font text-xs font-extrabold text-[#9F7A13] dark:text-[#F0D67D]">
                     {formatCurrency(prod.price, currency)}
                   </p>
                 </div>
-              </button>
+              </motion.button>
             ))}
           </div>
         )}
       </div>
 
-      {/* Right: Order Cart & Checkout */}
-      <div className="lg:col-span-5 xl:col-span-4 rounded-2xl border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#121216] flex flex-col overflow-hidden lg:sticky lg:top-[4.25rem] lg:h-[calc(100vh-5.25rem)]">
-        {/* Order Type & Table */}
-        <div className="p-4 border-b border-black/[0.07] dark:border-white/[0.07] space-y-3">
+      {/* Right: Floating Glass Ticket & Checkout */}
+      <div className="lg:col-span-5 xl:col-span-4 rounded-3xl glass-surface flex flex-col overflow-hidden lg:sticky lg:top-[5.25rem] lg:h-[calc(100vh-6.25rem)]">
+        {/* Order Type & Metadata */}
+        <div className="p-4 border-b border-black/[0.07] dark:border-white/[0.08] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">
-              {editingOrderId ? 'Editing Order' : 'Current Ticket'}
+            <h2 className="font-display text-sm font-bold">
+              {editingOrderId ? 'Editing Ticket' : 'Current Ticket'}
             </h2>
-            {cart.length > 0 && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={resetCart}
-                className="text-xs text-[#E63946] hover:underline cursor-pointer"
+                onClick={() => setIsPriority((p) => !p)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-all ${
+                  isPriority
+                    ? 'bg-[#E63946] text-white shadow-[0_0_16px_-2px_rgba(230,57,70,0.65)]'
+                    : 'border border-black/10 dark:border-white/12 text-neutral-500 hover:text-[#E63946]'
+                }`}
+                title="Mark kitchen ticket as priority"
               >
-                Clear
+                <Flame className="h-3 w-3" />
+                Priority
               </button>
-            )}
+              {cart.length > 0 && (
+                <button
+                  type="button"
+                  onClick={resetCart}
+                  className="text-xs font-semibold text-[#E63946] hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-black/5 dark:bg-white/5">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/[0.05] dark:bg-white/[0.05]">
             {([
               { id: 'dine_in', label: 'Dine-in' },
               { id: 'takeaway', label: 'Takeaway' },
@@ -536,9 +607,9 @@ export function POSPage() {
                 key={t.id}
                 type="button"
                 onClick={() => setOrderType(t.id)}
-                className={`py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                className={`py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   orderType === t.id
-                    ? 'bg-white dark:bg-[#1D1D23] text-[#111114] dark:text-[#E8C96A] shadow-sm'
+                    ? 'bg-white dark:bg-[#1E202B] text-[#0E0F14] dark:text-[#F0D67D] shadow-sm'
                     : 'text-neutral-600 dark:text-neutral-400'
                 }`}
               >
@@ -580,7 +651,7 @@ export function POSPage() {
               <button
                 type="button"
                 onClick={() => setQuickCustOpen(true)}
-                className="p-2 rounded-lg border border-black/12 dark:border-white/12 hover:border-[#D4AF37] text-neutral-600 dark:text-neutral-300 cursor-pointer shrink-0"
+                className="p-2 rounded-xl border border-black/10 dark:border-white/12 hover:border-[#D4AF37] text-neutral-600 dark:text-neutral-300 cursor-pointer shrink-0"
                 title="Quick add customer"
                 aria-label="Quick add customer"
               >
@@ -588,91 +659,114 @@ export function POSPage() {
               </button>
             </div>
           </div>
-        </div>
 
-        {/* Cart Items */}
-        <div className="flex-1 overflow-y-auto px-4 py-3 divide-y divide-black/[0.06] dark:divide-white/[0.06]">
-          {cart.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center py-10 text-neutral-500">
-              <ShoppingBag className="h-7 w-7 opacity-40 mb-2" />
-              <p className="text-xs">Tap menu items to build an order.</p>
+          {orderType === 'delivery' && (
+            <div className="relative">
+              <MapPin className="h-3.5 w-3.5 text-[#D4AF37] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={deliveryAddress}
+                onChange={(e) => setDeliveryAddress(e.target.value)}
+                placeholder="Delivery address / street / landmark…"
+                className={`${inputClass} pl-8 py-2 text-xs`}
+              />
             </div>
-          ) : (
-            cart.map((line) => (
-              <div key={line.lineId} className="py-3 flex flex-col gap-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold leading-tight truncate">{line.name}</p>
-                    {(line.variantName || (line.addOns && line.addOns.length > 0)) && (
-                      <p className="text-[11px] text-neutral-500 mt-0.5">
-                        {[line.variantName, ...(line.addOns || []).map((a) => `+ ${a.name}`)]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                    )}
-                    {line.note && (
-                      <p className="text-[11px] italic text-amber-600 dark:text-amber-400 mt-0.5">
-                        {line.note}
-                      </p>
-                    )}
-                  </div>
-                  <span className="font-mono text-xs font-semibold tabular-nums shrink-0">
-                    {formatCurrency(line.lineTotal, currency)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-1 rounded-lg border border-black/10 dark:border-white/10 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => updateLineQty(line.lineId, -1)}
-                      className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                      aria-label="Decrease quantity"
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="w-7 text-center font-mono text-xs font-semibold tabular-nums">
-                      {line.quantity}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => updateLineQty(line.lineId, 1)}
-                      className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                      aria-label="Increase quantity"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {line.itemDiscount > 0 && (
-                      <span className="text-[11px] font-mono text-[#E63946]">
-                        -{formatCurrency(line.itemDiscount, currency)}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removeLine(line.lineId)}
-                      className="p-1.5 text-neutral-400 hover:text-[#E63946] transition-colors cursor-pointer"
-                      aria-label="Remove item"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))
           )}
         </div>
 
-        {/* Totals & Actions */}
-        <div className="p-4 border-t border-black/[0.07] dark:border-white/[0.07] bg-neutral-50/70 dark:bg-[#0E0E12] space-y-3">
+        {/* Animated Cart Items */}
+        <div className="flex-1 overflow-y-auto px-4 py-2 divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+          {cart.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-center py-10 text-neutral-500">
+              <ShoppingBag className="h-7 w-7 opacity-35 mb-2" />
+              <p className="text-xs">Tap dishes to build a ticket.</p>
+            </div>
+          ) : (
+            <AnimatePresence initial={false}>
+              {cart.map((line) => (
+                <motion.div
+                  key={line.lineId}
+                  layout
+                  initial={{ opacity: 0, x: 14 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -16 }}
+                  transition={{ duration: 0.18 }}
+                  className="py-2.5 flex flex-col gap-1.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold leading-tight truncate">{line.name}</p>
+                      {(line.variantName || (line.addOns && line.addOns.length > 0)) && (
+                        <p className="text-[10px] text-neutral-500 mt-0.5">
+                          {[line.variantName, ...(line.addOns || []).map((a) => `+ ${a.name}`)]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      )}
+                      {line.note && (
+                        <p className="text-[10px] italic text-amber-600 dark:text-amber-400 mt-0.5">
+                          {line.note}
+                        </p>
+                      )}
+                    </div>
+                    <span className="num-font text-xs font-bold shrink-0">
+                      {formatCurrency(line.lineTotal, currency)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1 rounded-lg border border-black/10 dark:border-white/10 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => updateLineQty(line.lineId, -1)}
+                        className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                        aria-label="Decrease quantity"
+                      >
+                        <Minus className="h-3 w-3" />
+                      </button>
+                      <span className="w-6 text-center num-font text-xs font-bold">
+                        {line.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateLineQty(line.lineId, 1)}
+                        className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                        aria-label="Increase quantity"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {line.itemDiscount > 0 && (
+                        <span className="text-[10px] num-font text-[#E63946] font-semibold">
+                          -{formatCurrency(line.itemDiscount, currency)}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeLine(line.lineId)}
+                        className="p-1 text-neutral-400 hover:text-[#E63946] transition-colors cursor-pointer"
+                        aria-label="Remove item"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          )}
+        </div>
+
+        {/* Totals & Checkout Controls */}
+        <div className="p-4 border-t border-black/[0.07] dark:border-white/[0.08] bg-black/[0.025] dark:bg-black/25 space-y-2.5">
           <div className="grid grid-cols-2 gap-2">
             <input
               type="number"
               min="0"
               value={orderDiscount || ''}
               onChange={(e) => setOrderDiscount(Math.max(0, Number(e.target.value) || 0))}
-              placeholder={`Order disc (${currency})`}
-              className={`${inputClass} py-1.5 text-xs font-mono tabular-nums`}
+              placeholder={`Disc (${currency})`}
+              className={`${inputClass} py-1.5 text-xs num-font`}
             />
             <input
               type="text"
@@ -683,15 +777,27 @@ export function POSPage() {
             />
           </div>
 
-          <div className="space-y-1 text-xs font-mono tabular-nums">
+          <div className="space-y-1 text-xs num-font">
             <div className="flex justify-between text-neutral-500">
               <span>Subtotal</span>
               <span>{formatCurrency(totals.subtotal, currency)}</span>
             </div>
             {(totals.itemDiscountTotal + totals.orderDiscount) > 0 && (
-              <div className="flex justify-between text-[#E63946]">
-                <span>Discount</span>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-bold">
+                <span className="truncate pr-2">{totals.autoDiscountLabel || 'Discount'}</span>
                 <span>-{formatCurrency(totals.itemDiscountTotal + totals.orderDiscount, currency)}</span>
+              </div>
+            )}
+            {totals.serviceChargeAmount > 0 && (
+              <div className="flex justify-between text-neutral-500">
+                <span>Service Charge</span>
+                <span>{formatCurrency(totals.serviceChargeAmount, currency)}</span>
+              </div>
+            )}
+            {totals.deliveryChargeAmount > 0 && (
+              <div className="flex justify-between text-neutral-500">
+                <span>Delivery Fee</span>
+                <span>{formatCurrency(totals.deliveryChargeAmount, currency)}</span>
               </div>
             )}
             {settings.taxEnabled && (
@@ -700,9 +806,9 @@ export function POSPage() {
                 <span>{formatCurrency(totals.taxAmount, currency)}</span>
               </div>
             )}
-            <div className="flex justify-between text-base font-bold pt-2 border-t border-black/[0.08] dark:border-white/[0.08] text-[#111114] dark:text-white">
+            <div className="flex justify-between text-base font-extrabold pt-2 border-t border-black/[0.08] dark:border-white/[0.08] text-[#0E0F14] dark:text-white">
               <span>Total</span>
-              <span className="text-[#9F7A13] dark:text-[#E8C96A]">
+              <span className="text-[#9F7A13] dark:text-[#F0D67D]">
                 {formatCurrency(totals.grandTotal, currency)}
               </span>
             </div>
@@ -722,7 +828,7 @@ export function POSPage() {
               type="button"
               disabled={cart.length === 0 || processing}
               onClick={() => void handleSendToKitchen()}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#2563EB] hover:bg-[#1d4fd8] text-white px-4 py-2 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1d4fd8] text-white px-4 py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               Send KOT
@@ -732,7 +838,7 @@ export function POSPage() {
             type="button"
             disabled={cart.length === 0 || processing}
             onClick={openPaymentModal}
-            className={`${btnPrimaryClass} w-full py-3`}
+            className={`${btnPrimaryClass} w-full py-2.5`}
           >
             <CreditCard className="h-4 w-4" />
             Pay &amp; Generate Bill
@@ -765,7 +871,7 @@ export function POSPage() {
                       }`}
                     >
                       <p className="text-sm font-semibold">{v.name}</p>
-                      <p className="text-xs font-mono text-neutral-500 tabular-nums mt-0.5">
+                      <p className="text-xs num-font text-neutral-500 mt-0.5">
                         {formatCurrency(customizingProduct.price + v.priceDelta, currency)}
                       </p>
                     </button>
@@ -796,7 +902,7 @@ export function POSPage() {
                         }`}
                       >
                         <span>{a.name}</span>
-                        <span className="font-mono text-xs tabular-nums">
+                        <span className="num-font text-xs">
                           +{formatCurrency(a.price, currency)}
                         </span>
                       </button>
@@ -813,7 +919,7 @@ export function POSPage() {
                   min="0"
                   value={itemDiscount || ''}
                   onChange={(e) => setItemDiscount(Math.max(0, Number(e.target.value) || 0))}
-                  className={`${inputClass} font-mono tabular-nums`}
+                  className={`${inputClass} num-font`}
                   placeholder="0"
                 />
               </Field>
@@ -884,7 +990,7 @@ export function POSPage() {
                     next[idx] = { ...next[idx], amount: Math.max(0, Number(e.target.value) || 0) };
                     setPayments(next);
                   }}
-                  className={`${inputClass} flex-1 font-mono tabular-nums`}
+                  className={`${inputClass} flex-1 num-font`}
                   placeholder="Amount"
                 />
                 {payments.length > 1 && (
@@ -903,7 +1009,7 @@ export function POSPage() {
               <button
                 type="button"
                 onClick={addSplitRow}
-                className="text-xs font-medium text-[#9F7A13] dark:text-[#D4AF37] hover:underline cursor-pointer"
+                className="text-xs font-bold text-[#9F7A13] dark:text-[#F0D67D] hover:underline cursor-pointer"
               >
                 + Split Payment Method
               </button>
@@ -917,26 +1023,26 @@ export function POSPage() {
                 min="0"
                 value={cashTendered}
                 onChange={(e) => setCashTendered(e.target.value)}
-                className={`${inputClass} font-mono tabular-nums text-base`}
+                className={`${inputClass} num-font text-base`}
               />
             </Field>
           )}
 
-          <div className="rounded-xl bg-black/[0.03] dark:bg-white/[0.04] p-4 space-y-1.5 font-mono text-xs tabular-nums">
+          <div className="rounded-xl bg-black/[0.04] dark:bg-white/[0.05] p-4 space-y-1.5 num-font text-xs">
             <div className="flex justify-between">
               <span className="text-neutral-500">Order Total</span>
-              <span className="font-semibold">{formatCurrency(totals.grandTotal, currency)}</span>
+              <span className="font-bold">{formatCurrency(totals.grandTotal, currency)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-neutral-500">Allocated</span>
-              <span className={paymentPaidTotal >= totals.grandTotal ? 'text-emerald-500 font-semibold' : 'text-[#E63946] font-semibold'}>
+              <span className={paymentPaidTotal >= totals.grandTotal ? 'text-emerald-500 font-bold' : 'text-[#E63946] font-bold'}>
                 {formatCurrency(paymentPaidTotal, currency)}
               </span>
             </div>
             {cashEntryTotal > 0 && (
-              <div className="flex justify-between pt-1.5 border-t border-black/10 dark:border-white/10 text-sm font-bold">
+              <div className="flex justify-between pt-1.5 border-t border-black/10 dark:border-white/10 text-sm font-extrabold">
                 <span>Change Due</span>
-                <span className="text-[#9F7A13] dark:text-[#E8C96A]">
+                <span className="text-[#9F7A13] dark:text-[#F0D67D]">
                   {formatCurrency(changeDue, currency)}
                 </span>
               </div>
@@ -982,7 +1088,7 @@ export function POSPage() {
               required
               value={custPhone}
               onChange={(e) => setCustPhone(e.target.value)}
-              className={inputClass}
+              className={`${inputClass} num-font`}
               placeholder="+92 300 0000000"
             />
           </Field>
@@ -998,7 +1104,7 @@ export function POSPage() {
         </form>
       </Modal>
 
-      {/* Held Orders Drawer */}
+      {/* Held Orders Modal */}
       <Modal
         open={heldDrawerOpen}
         onClose={() => setHeldDrawerOpen(false)}
@@ -1012,10 +1118,10 @@ export function POSPage() {
             {heldOrders.map((o) => (
               <div
                 key={o.id}
-                className="p-4 rounded-xl border border-black/[0.08] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="p-4 rounded-2xl border border-black/[0.08] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div>
-                  <p className="font-mono text-sm font-semibold">{o.orderNumber} · {o.tableName || o.orderType}</p>
+                  <p className="num-font text-sm font-bold">{o.orderNumber} · {o.tableName || o.orderType}</p>
                   <p className="text-xs text-neutral-500 mt-0.5 flex items-center gap-1.5">
                     <Clock className="h-3 w-3" />
                     {formatDateTime(o.createdAt, settings.timezone)} · {o.items.length} items · {formatCurrency(o.grandTotal, currency)}
@@ -1035,7 +1141,7 @@ export function POSPage() {
         )}
       </Modal>
 
-      {/* Order History Modal */}
+      {/* Recent Order History Modal */}
       <Modal
         open={historyDrawerOpen}
         onClose={() => setHistoryDrawerOpen(false)}
@@ -1059,16 +1165,16 @@ export function POSPage() {
               <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.05]">
                 {recentOrders.map((o) => (
                   <tr key={o.id}>
-                    <td className="py-3 pr-3 font-mono font-medium">
+                    <td className="py-3 pr-3 num-font font-bold">
                       <div>{o.invoiceNumber}</div>
-                      <div className="text-[10px] text-neutral-500">{formatDateTime(o.createdAt, settings.timezone)}</div>
+                      <div className="text-[10px] font-normal text-neutral-500">{formatDateTime(o.createdAt, settings.timezone)}</div>
                     </td>
                     <td className="py-3 px-2 capitalize">{o.orderType.replace('_', '-')}</td>
                     <td className="py-3 px-2">
                       <StatusText
                         label={o.status}
                         tone={
-                          o.status === 'completed' || o.status === 'ready'
+                          o.status === 'completed' || o.status === 'ready' || o.status === 'delivered'
                             ? 'green'
                             : o.status === 'cancelled'
                               ? 'red'
@@ -1078,7 +1184,7 @@ export function POSPage() {
                         }
                       />
                     </td>
-                    <td className="py-3 px-2 text-right font-mono font-semibold tabular-nums">
+                    <td className="py-3 px-2 text-right num-font font-bold">
                       {formatCurrency(o.grandTotal, currency)}
                     </td>
                     <td className="py-3 pl-3 text-right whitespace-nowrap">
@@ -1087,7 +1193,7 @@ export function POSPage() {
                           <button
                             type="button"
                             onClick={() => resumeOrder(o)}
-                            className="px-2.5 py-1 rounded-md border border-black/10 dark:border-white/15 hover:border-[#D4AF37] cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg border border-black/10 dark:border-white/15 hover:border-[#D4AF37] cursor-pointer"
                           >
                             Edit
                           </button>
@@ -1098,7 +1204,7 @@ export function POSPage() {
                             setHistoryDrawerOpen(false);
                             setReceiptOrder(o);
                           }}
-                          className="p-1.5 rounded-md border border-black/10 dark:border-white/15 hover:border-[#D4AF37] cursor-pointer"
+                          className="p-1.5 rounded-lg border border-black/10 dark:border-white/15 hover:border-[#D4AF37] cursor-pointer"
                           title="Print receipt"
                         >
                           <Printer className="h-3.5 w-3.5" />
@@ -1107,7 +1213,7 @@ export function POSPage() {
                           <button
                             type="button"
                             onClick={() => void handleCancelOrder(o)}
-                            className="px-2 py-1 rounded-md text-[#E63946] hover:bg-[#E63946]/10 cursor-pointer"
+                            className="px-2 py-1 rounded-lg text-[#E63946] hover:bg-[#E63946]/10 cursor-pointer"
                           >
                             Cancel
                           </button>

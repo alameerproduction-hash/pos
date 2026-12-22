@@ -5,6 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { initializeStarterCatalog } from '../lib/seed';
 import { downloadJson } from '../lib/format';
+import { DEFAULT_DISCOUNT_SETTINGS } from '../lib/discounts';
 import { ThermalWidth } from '../types';
 import { btnPrimaryClass, btnSecondaryClass, Field, inputClass, PageHeader, Surface } from '../components/ui/Primitives';
 
@@ -25,6 +26,42 @@ export function SettingsPage() {
   const [nextInvoiceSeq, setNextInvoiceSeq] = useState(String(settings.nextInvoiceSeq || 1001));
   const [receiptFooter, setReceiptFooter] = useState(settings.receiptFooter || '');
   const [thermalWidth, setThermalWidth] = useState<ThermalWidth>(settings.thermalWidth || '80mm');
+  const [welcomeEnabled, setWelcomeEnabled] = useState(
+    settings.welcomeDiscountEnabled ?? DEFAULT_DISCOUNT_SETTINGS.welcomeDiscountEnabled ?? true
+  );
+  const [welcomePct, setWelcomePct] = useState(
+    String(settings.welcomeDiscountPercent ?? DEFAULT_DISCOUNT_SETTINGS.welcomeDiscountPercent ?? 4)
+  );
+  const [tier10kEnabled, setTier10kEnabled] = useState(
+    settings.tier10kEnabled ?? DEFAULT_DISCOUNT_SETTINGS.tier10kEnabled ?? true
+  );
+  const [tier10kMin, setTier10kMin] = useState(
+    String(settings.tier10kMin ?? DEFAULT_DISCOUNT_SETTINGS.tier10kMin ?? 10000)
+  );
+  const [tier10kPct, setTier10kPct] = useState(
+    String(settings.tier10kPercent ?? DEFAULT_DISCOUNT_SETTINGS.tier10kPercent ?? 10)
+  );
+  const [tier20kEnabled, setTier20kEnabled] = useState(
+    settings.tier20kEnabled ?? DEFAULT_DISCOUNT_SETTINGS.tier20kEnabled ?? true
+  );
+  const [tier20kMin, setTier20kMin] = useState(
+    String(settings.tier20kMin ?? DEFAULT_DISCOUNT_SETTINGS.tier20kMin ?? 20000)
+  );
+  const [tier20kPct, setTier20kPct] = useState(
+    String(settings.tier20kPercent ?? DEFAULT_DISCOUNT_SETTINGS.tier20kPercent ?? 20)
+  );
+  const [allowStacking, setAllowStacking] = useState(
+    settings.allowDiscountStacking ?? DEFAULT_DISCOUNT_SETTINGS.allowDiscountStacking ?? false
+  );
+  const [serviceEnabled, setServiceEnabled] = useState(
+    settings.serviceChargeEnabled ?? DEFAULT_DISCOUNT_SETTINGS.serviceChargeEnabled ?? false
+  );
+  const [servicePct, setServicePct] = useState(
+    String(settings.serviceChargePercent ?? DEFAULT_DISCOUNT_SETTINGS.serviceChargePercent ?? 5)
+  );
+  const [deliveryCharge, setDeliveryCharge] = useState(
+    String(settings.deliveryChargeAmount ?? DEFAULT_DISCOUNT_SETTINGS.deliveryChargeAmount ?? 150)
+  );
   const [saving, setSaving] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
@@ -40,6 +77,18 @@ export function SettingsPage() {
     setNextInvoiceSeq(String(settings.nextInvoiceSeq));
     setReceiptFooter(settings.receiptFooter || '');
     setThermalWidth(settings.thermalWidth || '80mm');
+    setWelcomeEnabled(settings.welcomeDiscountEnabled ?? true);
+    setWelcomePct(String(settings.welcomeDiscountPercent ?? 4));
+    setTier10kEnabled(settings.tier10kEnabled ?? true);
+    setTier10kMin(String(settings.tier10kMin ?? 10000));
+    setTier10kPct(String(settings.tier10kPercent ?? 10));
+    setTier20kEnabled(settings.tier20kEnabled ?? true);
+    setTier20kMin(String(settings.tier20kMin ?? 20000));
+    setTier20kPct(String(settings.tier20kPercent ?? 20));
+    setAllowStacking(settings.allowDiscountStacking ?? false);
+    setServiceEnabled(settings.serviceChargeEnabled ?? false);
+    setServicePct(String(settings.serviceChargePercent ?? 5));
+    setDeliveryCharge(String(settings.deliveryChargeAmount ?? 150));
   }, [settings]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -59,6 +108,18 @@ export function SettingsPage() {
         receiptFooter: receiptFooter.trim().slice(0, 240),
         thermalWidth,
         defaultTheme: theme,
+        welcomeDiscountEnabled: welcomeEnabled,
+        welcomeDiscountPercent: Math.max(0, Math.min(50, Number(welcomePct) || 0)),
+        tier10kEnabled,
+        tier10kMin: Math.max(0, Number(tier10kMin) || 0),
+        tier10kPercent: Math.max(0, Math.min(50, Number(tier10kPct) || 0)),
+        tier20kEnabled,
+        tier20kMin: Math.max(0, Number(tier20kMin) || 0),
+        tier20kPercent: Math.max(0, Math.min(50, Number(tier20kPct) || 0)),
+        allowDiscountStacking: allowStacking,
+        serviceChargeEnabled: serviceEnabled,
+        serviceChargePercent: Math.max(0, Math.min(50, Number(servicePct) || 0)),
+        deliveryChargeAmount: Math.max(0, Number(deliveryCharge) || 0),
       });
       notify('Settings saved', 'success');
     } catch (err) {
@@ -159,6 +220,148 @@ export function SettingsPage() {
           </Field>
         </Surface>
 
+        <Surface className="p-6 space-y-5">
+          <div>
+            <h2 className="text-sm font-semibold">Automatic Discount Engine &amp; Charges</h2>
+            <p className="text-xs text-neutral-500 mt-0.5">
+              Applied automatically across Front Desk POS billing.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Field label="Welcome Discount (New Customers)">
+              <select
+                value={welcomeEnabled ? 'yes' : 'no'}
+                onChange={(e) => setWelcomeEnabled(e.target.value === 'yes')}
+                className={inputClass}
+              >
+                <option value="yes">Enabled</option>
+                <option value="no">Disabled</option>
+              </select>
+            </Field>
+            <Field label="Welcome Percent (%)">
+              <input
+                type="number"
+                min="0"
+                max="50"
+                step="0.5"
+                value={welcomePct}
+                onChange={(e) => setWelcomePct(e.target.value)}
+                className={`${inputClass} font-mono`}
+              />
+            </Field>
+            <Field label="Stack Discounts">
+              <select
+                value={allowStacking ? 'yes' : 'no'}
+                onChange={(e) => setAllowStacking(e.target.value === 'yes')}
+                className={inputClass}
+              >
+                <option value="no">Highest Only (Default)</option>
+                <option value="yes">Stack Welcome + Tier</option>
+              </select>
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Field label="Tier 1 Discount">
+              <select
+                value={tier10kEnabled ? 'yes' : 'no'}
+                onChange={(e) => setTier10kEnabled(e.target.value === 'yes')}
+                className={inputClass}
+              >
+                <option value="yes">Enabled</option>
+                <option value="no">Disabled</option>
+              </select>
+            </Field>
+            <Field label={`Tier 1 Minimum (${currency})`}>
+              <input
+                type="number"
+                min="0"
+                value={tier10kMin}
+                onChange={(e) => setTier10kMin(e.target.value)}
+                className={`${inputClass} font-mono`}
+              />
+            </Field>
+            <Field label="Tier 1 Percent (%)">
+              <input
+                type="number"
+                min="0"
+                max="50"
+                step="0.5"
+                value={tier10kPct}
+                onChange={(e) => setTier10kPct(e.target.value)}
+                className={`${inputClass} font-mono`}
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Field label="Tier 2 Discount">
+              <select
+                value={tier20kEnabled ? 'yes' : 'no'}
+                onChange={(e) => setTier20kEnabled(e.target.value === 'yes')}
+                className={inputClass}
+              >
+                <option value="yes">Enabled</option>
+                <option value="no">Disabled</option>
+              </select>
+            </Field>
+            <Field label={`Tier 2 Minimum (${currency})`}>
+              <input
+                type="number"
+                min="0"
+                value={tier20kMin}
+                onChange={(e) => setTier20kMin(e.target.value)}
+                className={`${inputClass} font-mono`}
+              />
+            </Field>
+            <Field label="Tier 2 Percent (%)">
+              <input
+                type="number"
+                min="0"
+                max="50"
+                step="0.5"
+                value={tier20kPct}
+                onChange={(e) => setTier20kPct(e.target.value)}
+                className={`${inputClass} font-mono`}
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-black/[0.06] dark:border-white/[0.06]">
+            <Field label="Dine-In Service Charge">
+              <select
+                value={serviceEnabled ? 'yes' : 'no'}
+                onChange={(e) => setServiceEnabled(e.target.value === 'yes')}
+                className={inputClass}
+              >
+                <option value="yes">Enabled</option>
+                <option value="no">Disabled</option>
+              </select>
+            </Field>
+            <Field label="Service Charge (%)">
+              <input
+                type="number"
+                min="0"
+                max="50"
+                step="0.5"
+                value={servicePct}
+                onChange={(e) => setServicePct(e.target.value)}
+                className={`${inputClass} font-mono`}
+              />
+            </Field>
+            <Field label={`Flat Delivery Charge (${currency})`}>
+              <input
+                type="number"
+                min="0"
+                value={deliveryCharge}
+                onChange={(e) => setDeliveryCharge(e.target.value)}
+                className={`${inputClass} font-mono`}
+              />
+            </Field>
+          </div>
+        </Surface>
+
         <Surface className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="text-sm font-semibold">Appearance</h2>
@@ -187,8 +390,12 @@ export function SettingsPage() {
             onClick={async () => {
               setSeeding(true);
               try {
-                await initializeStarterCatalog();
-                notify('Starter catalog loaded', 'success');
+                const res = await initializeStarterCatalog();
+                notify(
+                  '14-category catalog loaded',
+                  'success',
+                  `${res.categoriesCount} categories & ${res.productsCount} sample dishes ready to customize.`
+                );
               } catch (err) {
                 notify('Seed failed', 'error', err instanceof Error ? err.message : undefined);
               } finally {
@@ -198,7 +405,7 @@ export function SettingsPage() {
             className={btnSecondaryClass}
           >
             <Sparkles className="h-4 w-4 text-[#D4AF37]" />
-            {seeding ? 'Loading…' : 'Load Starter Menu & Tables'}
+            {seeding ? 'Loading…' : 'Load Full 14-Category Catalog'}
           </button>
 
           <button type="submit" disabled={saving} className={btnPrimaryClass}>

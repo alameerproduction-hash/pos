@@ -83,6 +83,14 @@ service cloud.firestore {
       return !(field in data) || data[field] is timestamp;
     }
 
+    function isOptBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isOptNonNegNum(data, field) {
+      return !(field in data) || isNonNegNum(data[field]);
+    }
+
     function isNonNegNum(val) {
       return (val is int || val is float) && val >= 0;
     }
@@ -98,6 +106,19 @@ service cloud.firestore {
         && isOptStr(data, 'joiningDate', 40)
         && data.role in ['owner', 'manager', 'cashier', 'kitchen']
         && data.status in ['active', 'disabled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomerAccount(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'welcomeDiscountUsed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'savedAddresses', 'welcomeDiscountUsed', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isStr(data.fullName, 1, 120)
+        && isOptStr(data, 'email', 160)
+        && isOptStr(data, 'phone', 40)
+        && (!('savedAddresses' in data) || (data.savedAddresses is list && data.savedAddresses.size() <= 5 && (data.savedAddresses.size() == 0 || data.savedAddresses[0] is string)))
+        && data.welcomeDiscountUsed is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -128,19 +149,21 @@ service cloud.firestore {
 
     function isValidProduct(data) {
       return data.keys().hasAll(['name', 'categoryId', 'categoryName', 'price', 'costPrice', 'available', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'categoryId', 'categoryName', 'description', 'price', 'costPrice', 'imageUrl', 'available', 'sku', 'variants', 'addOns', 'recipe', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'categoryId', 'categoryName', 'description', 'price', 'costPrice', 'imageUrl', 'available', 'sku', 'popular', 'recommended', 'variants', 'addOns', 'recipe', 'createdAt', 'updatedAt'])
         && isStr(data.name, 1, 120)
         && isValidId(data.categoryId)
         && isStr(data.categoryName, 1, 80)
         && isOptStr(data, 'description', 500)
         && isOptStr(data, 'imageUrl', 500)
         && isOptStr(data, 'sku', 40)
+        && isOptBool(data, 'popular')
+        && isOptBool(data, 'recommended')
         && isNonNegNum(data.price)
         && isNonNegNum(data.costPrice)
         && data.available is bool
-        && (!( 'variants' in data) || (data.variants is list && data.variants.size() <= 10 && (data.variants.size() == 0 || data.variants[0] is map)))
-        && (!( 'addOns' in data) || (data.addOns is list && data.addOns.size() <= 15 && (data.addOns.size() == 0 || data.addOns[0] is map)))
-        && (!( 'recipe' in data) || (data.recipe is list && data.recipe.size() <= 20 && (data.recipe.size() == 0 || data.recipe[0] is map)))
+        && (!('variants' in data) || (data.variants is list && data.variants.size() <= 10 && (data.variants.size() == 0 || data.variants[0] is map)))
+        && (!('addOns' in data) || (data.addOns is list && data.addOns.size() <= 15 && (data.addOns.size() == 0 || data.addOns[0] is map)))
+        && (!('recipe' in data) || (data.recipe is list && data.recipe.size() <= 20 && (data.recipe.size() == 0 || data.recipe[0] is map)))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -160,43 +183,65 @@ service cloud.firestore {
     function isValidOrder(data) {
       return data.keys().hasAll(['invoiceNumber', 'orderNumber', 'orderType', 'status', 'paymentStatus', 'items', 'subtotal', 'grandTotal', 'cashierId', 'cashierName', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'invoiceNumber', 'orderNumber', 'orderType', 'status', 'paymentStatus',
-          'tableId', 'tableName', 'customerId', 'customerName', 'customerPhone',
-          'items', 'payments', 'subtotal', 'itemDiscountTotal', 'orderDiscount',
+          'invoiceNumber', 'orderNumber', 'orderType', 'orderSource', 'status', 'paymentStatus',
+          'tableId', 'tableName', 'customerId', 'customerAuthUid', 'customerName', 'customerPhone',
+          'deliveryAddress', 'items', 'payments', 'subtotal', 'itemDiscountTotal', 'orderDiscount',
+          'discountLabel', 'discountPercent', 'serviceChargeAmount', 'deliveryChargeAmount',
           'taxRate', 'taxAmount', 'grandTotal', 'costTotal', 'cashReceived',
-          'changeDue', 'notes', 'cancelledReason', 'cashierId', 'cashierName',
-          'shiftId', 'inventoryDeducted', 'createdAt', 'updatedAt', 'completedAt'
+          'changeDue', 'notes', 'cancelledReason', 'riderName', 'riderPhone', 'isPriority',
+          'cashierId', 'cashierName', 'shiftId', 'inventoryDeducted', 'createdAt', 'updatedAt', 'completedAt'
         ])
         && isStr(data.invoiceNumber, 1, 60)
         && isStr(data.orderNumber, 1, 40)
         && data.orderType in ['dine_in', 'takeaway', 'delivery']
-        && data.status in ['held', 'new', 'preparing', 'ready', 'completed', 'cancelled']
+        && (!('orderSource' in data) || data.orderSource in ['pos', 'online'])
+        && data.status in ['held', 'new', 'confirmed', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'completed', 'cancelled']
         && data.paymentStatus in ['unpaid', 'paid', 'refunded']
         && isOptStr(data, 'tableId', 128)
         && isOptStr(data, 'tableName', 60)
         && isOptStr(data, 'customerId', 128)
+        && isOptStr(data, 'customerAuthUid', 128)
         && isOptStr(data, 'customerName', 120)
         && isOptStr(data, 'customerPhone', 40)
+        && isOptStr(data, 'deliveryAddress', 300)
+        && isOptStr(data, 'riderName', 120)
+        && isOptStr(data, 'riderPhone', 40)
+        && isOptBool(data, 'isPriority')
+        && isOptStr(data, 'discountLabel', 120)
+        && isOptNonNegNum(data, 'discountPercent')
+        && isOptNonNegNum(data, 'serviceChargeAmount')
+        && isOptNonNegNum(data, 'deliveryChargeAmount')
         && data.items is list && data.items.size() <= 40 && (data.items.size() == 0 || data.items[0] is map)
-        && (!( 'payments' in data) || (data.payments is list && data.payments.size() <= 5 && (data.payments.size() == 0 || data.payments[0] is map)))
+        && (!('payments' in data) || (data.payments is list && data.payments.size() <= 5 && (data.payments.size() == 0 || data.payments[0] is map)))
         && isNonNegNum(data.subtotal)
         && isNonNegNum(data.grandTotal)
-        && (!( 'itemDiscountTotal' in data) || isNonNegNum(data.itemDiscountTotal))
-        && (!( 'orderDiscount' in data) || isNonNegNum(data.orderDiscount))
-        && (!( 'taxRate' in data) || isNonNegNum(data.taxRate))
-        && (!( 'taxAmount' in data) || isNonNegNum(data.taxAmount))
-        && (!( 'costTotal' in data) || isNonNegNum(data.costTotal))
-        && (!( 'cashReceived' in data) || isNonNegNum(data.cashReceived))
-        && (!( 'changeDue' in data) || isNonNegNum(data.changeDue))
+        && isOptNonNegNum(data, 'itemDiscountTotal')
+        && isOptNonNegNum(data, 'orderDiscount')
+        && isOptNonNegNum(data, 'taxRate')
+        && isOptNonNegNum(data, 'taxAmount')
+        && isOptNonNegNum(data, 'costTotal')
+        && isOptNonNegNum(data, 'cashReceived')
+        && isOptNonNegNum(data, 'changeDue')
         && isOptStr(data, 'notes', 500)
         && isOptStr(data, 'cancelledReason', 300)
         && isValidId(data.cashierId)
         && isStr(data.cashierName, 1, 120)
         && isOptStr(data, 'shiftId', 128)
-        && (!( 'inventoryDeducted' in data) || data.inventoryDeducted is bool)
+        && isOptBool(data, 'inventoryDeducted')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && isOptTimestamp(data, 'completedAt');
+    }
+
+    function isValidTrackingDoc(data) {
+      return data.keys().hasAll(['orderNumber', 'status', 'orderType', 'grandTotal', 'itemCount', 'updatedAt'])
+        && data.keys().hasOnly(['orderNumber', 'status', 'orderType', 'grandTotal', 'itemCount', 'updatedAt'])
+        && isStr(data.orderNumber, 1, 40)
+        && data.status in ['held', 'new', 'confirmed', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'completed', 'cancelled']
+        && data.orderType in ['dine_in', 'takeaway', 'delivery']
+        && isNonNegNum(data.grandTotal)
+        && isNonNegNum(data.itemCount)
+        && data.updatedAt is timestamp;
     }
 
     function isValidIngredient(data) {
@@ -221,7 +266,7 @@ service cloud.firestore {
         && (data.quantityDelta is int || data.quantityDelta is float)
         && (data.previousStock is int || data.previousStock is float)
         && (data.newStock is int || data.newStock is float)
-        && (!( 'unitCost' in data) || isNonNegNum(data.unitCost))
+        && isOptNonNegNum(data, 'unitCost')
         && isOptStr(data, 'reason', 240)
         && isOptStr(data, 'orderId', 128)
         && isValidId(data.performedById)
@@ -279,8 +324,8 @@ service cloud.firestore {
         && isStr(data.openedByName, 1, 120)
         && isNonNegNum(data.openingFloat)
         && isNonNegNum(data.expectedCash)
-        && (!( 'closingCash' in data) || isNonNegNum(data.closingCash))
-        && (!( 'variance' in data) || (data.variance is int || data.variance is float))
+        && isOptNonNegNum(data, 'closingCash')
+        && (!('variance' in data) || (data.variance is int || data.variance is float))
         && isNonNegNum(data.totalSales)
         && isNonNegNum(data.totalOrders)
         && data.status in ['open', 'closed']
@@ -304,7 +349,15 @@ service cloud.firestore {
 
     function isValidSettings(data) {
       return data.keys().hasAll(['name', 'currency', 'timezone', 'taxEnabled', 'taxRate', 'invoicePrefix', 'nextInvoiceSeq', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'address', 'phone', 'currency', 'timezone', 'taxEnabled', 'taxRate', 'invoicePrefix', 'nextInvoiceSeq', 'receiptFooter', 'thermalWidth', 'defaultTheme', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'address', 'phone', 'currency', 'timezone', 'taxEnabled', 'taxRate',
+          'invoicePrefix', 'nextInvoiceSeq', 'receiptFooter', 'thermalWidth', 'defaultTheme',
+          'serviceChargeEnabled', 'serviceChargePercent', 'deliveryChargeAmount',
+          'welcomeDiscountEnabled', 'welcomeDiscountPercent',
+          'tier10kEnabled', 'tier10kMin', 'tier10kPercent',
+          'tier20kEnabled', 'tier20kMin', 'tier20kPercent',
+          'allowDiscountStacking', 'updatedAt'
+        ])
         && isStr(data.name, 1, 120)
         && isOptStr(data, 'address', 240)
         && isOptStr(data, 'phone', 40)
@@ -315,14 +368,26 @@ service cloud.firestore {
         && isStr(data.invoicePrefix, 1, 16)
         && isNonNegNum(data.nextInvoiceSeq)
         && isOptStr(data, 'receiptFooter', 240)
-        && (!( 'thermalWidth' in data) || data.thermalWidth in ['80mm', '58mm', 'a4'])
-        && (!( 'defaultTheme' in data) || data.defaultTheme in ['dark', 'light'])
+        && (!('thermalWidth' in data) || data.thermalWidth in ['80mm', '58mm', 'a4'])
+        && (!('defaultTheme' in data) || data.defaultTheme in ['dark', 'light'])
+        && isOptBool(data, 'serviceChargeEnabled')
+        && isOptNonNegNum(data, 'serviceChargePercent')
+        && isOptNonNegNum(data, 'deliveryChargeAmount')
+        && isOptBool(data, 'welcomeDiscountEnabled')
+        && isOptNonNegNum(data, 'welcomeDiscountPercent')
+        && isOptBool(data, 'tier10kEnabled')
+        && isOptNonNegNum(data, 'tier10kMin')
+        && isOptNonNegNum(data, 'tier10kPercent')
+        && isOptBool(data, 'tier20kEnabled')
+        && isOptNonNegNum(data, 'tier20kMin')
+        && isOptNonNegNum(data, 'tier20kPercent')
+        && isOptBool(data, 'allowDiscountStacking')
         && data.updatedAt is timestamp;
     }
 
     // ─── Collection Rules ──────────────────────────────────────────────────
 
-    // 1. Users (PII-scoped: owner/manager reads staff list; staff reads self)
+    // 1. Staff Users (PII-scoped: strictly owner/manager or self)
     match /users/{userId} {
       allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isOwner() || isManager());
       allow list: if isVerified() && (isOwner() || isManager() || resource.data.uid == request.auth.uid);
@@ -351,6 +416,30 @@ service cloud.firestore {
       allow delete: if isValidId(userId) && isOwner() && userId != request.auth.uid;
     }
 
+    // 1b. Optional Online Customer Accounts (Isolated from staff RBAC)
+    match /customerAccounts/{custUid} {
+      allow get: if isValidId(custUid) && isVerified() && (request.auth.uid == custUid || isManager());
+      allow list: if isManager() && resource.data.uid >= '';
+      allow create: if isValidId(custUid)
+        && isVerified()
+        && request.auth.uid == custUid
+        && isValidCustomerAccount(incoming())
+        && incoming().uid == custUid
+        && incoming().welcomeDiscountUsed == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(custUid)
+        && isVerified()
+        && request.auth.uid == custUid
+        && isValidCustomerAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        // Once welcome discount is used, it can NEVER be reset to false
+        && (existing().welcomeDiscountUsed == false || incoming().welcomeDiscountUsed == true);
+      allow delete: if isValidId(custUid) && isOwner();
+    }
+
     // 2. Staff Invites (Owner-controlled onboarding)
     match /staffInvites/{inviteId} {
       allow get: if isValidId(inviteId) && (isOwner() || (isVerified() && inviteId == request.auth.token.email.lower().replace('[^a-z0-9]', '_')));
@@ -360,7 +449,7 @@ service cloud.firestore {
       allow delete: if isValidId(inviteId) && isOwner();
     }
 
-    // 3. Menu Categories
+    // 3. Menu Categories (Staff-only)
     match /categories/{categoryId} {
       allow get: if isValidId(categoryId) && isStaff();
       allow list: if isStaff() && resource.data.active in [true, false];
@@ -369,7 +458,7 @@ service cloud.firestore {
       allow delete: if isValidId(categoryId) && isManager();
     }
 
-    // 4. Menu Products
+    // 4. Menu Products (Staff-only)
     match /products/{productId} {
       allow get: if isValidId(productId) && isStaff();
       allow list: if isStaff() && resource.data.available in [true, false];
@@ -390,10 +479,10 @@ service cloud.firestore {
       allow delete: if isValidId(tableId) && isManager();
     }
 
-    // 6. Orders (Real-time POS & KDS)
+    // 6. Orders (Staff-only POS, KDS & Delivery Management)
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['held', 'new', 'preparing', 'ready', 'completed', 'cancelled'];
+      allow list: if isStaff() && resource.data.status in ['held', 'new', 'confirmed', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'completed', 'cancelled'];
       allow create: if isValidId(orderId)
         && isCashier()
         && isValidOrder(incoming())
@@ -412,11 +501,19 @@ service cloud.firestore {
             && existing().status != 'cancelled'
             && (incoming().status != 'cancelled' || existing().status == 'held')) ||
           (isKitchen()
-            && existing().status in ['new', 'preparing', 'ready']
-            && incoming().status in ['preparing', 'ready', 'completed']
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'completedAt']))
+            && existing().status in ['new', 'confirmed', 'preparing', 'ready', 'out_for_delivery']
+            && incoming().status in ['confirmed', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'completed']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'isPriority', 'updatedAt', 'completedAt']))
         );
       allow delete: if isValidId(orderId) && isOwner();
+    }
+
+    // 6b. Order Tracking (Staff-only internal sync)
+    match /orderTracking/{trackId} {
+      allow get: if isValidId(trackId) && isStaff();
+      allow list: if false;
+      allow create, update: if isValidId(trackId) && isStaff() && isValidTrackingDoc(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(trackId) && isOwner();
     }
 
     // 7. Inventory Ingredients
@@ -461,7 +558,7 @@ service cloud.firestore {
       allow delete: if isValidId(expenseId) && isOwner();
     }
 
-    // 11. Customers
+    // 11. Customers (POS CRM)
     match /customers/{customerId} {
       allow get: if isValidId(customerId) && isCashier();
       allow list: if isCashier() && resource.data.phone >= '';
@@ -491,7 +588,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // 14. Restaurant Settings
+    // 14. Restaurant Settings (Staff-only)
     match /restaurantSettings/{settingsId} {
       allow get: if isValidId(settingsId) && isStaff();
       allow list: if isStaff() && resource.data.currency >= '';

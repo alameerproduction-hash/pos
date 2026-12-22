@@ -2,14 +2,14 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Cormorant Garamond", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
 
-  --color-obsidian: #0B0B0D;
+  --color-obsidian: #07070A;
   --color-gold: #D4AF37;
-  --color-gold-light: #E8C96A;
-  --color-silver: #C0C0C0;
+  --color-gold-light: #F0D67D;
+  --color-silver: #C8CDD8;
   --color-crimson: #E63946;
   --color-royal: #2563EB;
 }
@@ -17,36 +17,138 @@
 @layer base {
   html {
     font-family: var(--font-sans);
+    scroll-behavior: smooth;
   }
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
+
+  /* Unified premium numerical font across ALL numbers, prices, quantities & stats */
+  .font-mono,
+  .tabular-nums,
+  .num-font {
+    font-family: var(--font-display);
+    font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: -0.015em;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
   }
 }
 
-/* Subtle metallic surface accents & glassmorphism */
+/* ── Luxury Multi-Layer Ambient Background ─────────────────────────────── */
+.mk-ambient-bg {
+  background:
+    radial-gradient(ellipse 65% 45% at 10% -5%, rgba(212, 175, 55, 0.14), transparent 60%),
+    radial-gradient(ellipse 55% 45% at 92% 8%, rgba(37, 99, 235, 0.11), transparent 60%),
+    radial-gradient(ellipse 50% 45% at 50% 105%, rgba(212, 175, 55, 0.08), transparent 60%),
+    linear-gradient(180deg, #F5F6FA 0%, #ECEEF5 100%);
+}
+
+.dark .mk-ambient-bg {
+  background:
+    radial-gradient(ellipse 60% 45% at 8% -4%, rgba(212, 175, 55, 0.14), transparent 58%),
+    radial-gradient(ellipse 55% 42% at 92% 6%, rgba(37, 99, 235, 0.14), transparent 58%),
+    radial-gradient(ellipse 50% 40% at 55% 105%, rgba(212, 175, 55, 0.08), transparent 60%),
+    linear-gradient(160deg, #07070A 0%, #0C0D12 50%, #09090D 100%);
+}
+
+/* ── Frosted Glass Surfaces ────────────────────────────────────────────── */
+.glass-panel {
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+}
+
+.glass-surface {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 12px 32px -18px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.dark .glass-surface {
+  background: linear-gradient(145deg, rgba(22, 24, 33, 0.72) 0%, rgba(13, 14, 20, 0.76) 100%);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 18px 42px -22px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.glass-card-interactive {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.glass-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: rgba(212, 175, 55, 0.45);
+  box-shadow:
+    0 18px 40px -18px rgba(212, 175, 55, 0.22),
+    0 0 0 1px rgba(212, 175, 55, 0.18);
+}
+
+/* ── Subtle Metallic Accents & Glowing Buttons ─────────────────────────── */
 .gold-gradient-text {
-  background: linear-gradient(135deg, #F3DC8A 0%, #D4AF37 50%, #B38A1F 100%);
+  background: linear-gradient(135deg, #F5E096 0%, #D4AF37 52%, #B58B1C 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 .gold-btn {
-  background: linear-gradient(135deg, #E2C15A 0%, #D4AF37 55%, #B8911E 100%);
-  color: #0B0B0D;
-  box-shadow: 0 6px 20px -8px rgba(212, 175, 55, 0.55);
+  background: linear-gradient(135deg, #E8CA64 0%, #D4AF37 52%, #BA911C 100%);
+  color: #09090C;
+  box-shadow:
+    0 8px 24px -8px rgba(212, 175, 55, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 
 .gold-btn:hover {
-  background: linear-gradient(135deg, #EDD073 0%, #DFBC4A 55%, #C59D26 100%);
+  filter: brightness(1.06);
+  box-shadow:
+    0 12px 30px -8px rgba(212, 175, 55, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
-.glass-panel {
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+.gold-btn:active {
+  transform: scale(0.975);
 }
 
-/* Custom sleek scrollbars */
+.glow-border-gold {
+  border-color: rgba(212, 175, 55, 0.35);
+  box-shadow: 0 0 28px -12px rgba(212, 175, 55, 0.45);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* ── Subtle Ambient Orb Float Animation ────────────────────────────────── */
+@keyframes mkFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, -18px, 0) scale(1.04); }
+}
+
+.mk-orb {
+  animation: mkFloat 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.mk-orb-delayed {
+  animation: mkFloat 18s ease-in-out infinite reverse;
+  will-change: transform;
+}
+
+/* ── Custom sleek scrollbars ───────────────────────────────────────────── */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -55,14 +157,14 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(192, 192, 192, 0.25);
+  background: rgba(148, 163, 184, 0.28);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(212, 175, 55, 0.45);
+  background: rgba(212, 175, 55, 0.55);
 }
 
-/* Thermal & A4 print stylesheet */
+/* ── Thermal & A4 print stylesheet ─────────────────────────────────────── */
 @media print {
   body * {
     visibility: hidden;

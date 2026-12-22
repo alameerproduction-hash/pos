@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Lock, LogOut, ShieldAlert, Sun, Moon, UtensilsCrossed } from 'lucide-react';
+import { Lock, LogOut, Moon, ShieldAlert, Sun, UtensilsCrossed } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { HERO_KITCHEN_IMAGE } from '../../types';
@@ -20,62 +20,71 @@ export function LoginView() {
   };
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F6F6F7] dark:bg-[#0B0B0D] text-[#111114] dark:text-white">
-      {/* Left luxury hospitality image panel */}
-      <div className="relative hidden lg:flex lg:col-span-7 overflow-hidden bg-[#0B0B0D] items-stretch">
+    <div className="min-h-screen mk-ambient-bg relative overflow-hidden grid grid-cols-1 lg:grid-cols-12 text-[#0E0F14] dark:text-white">
+      {/* Ambient glow orbs */}
+      <div className="pointer-events-none fixed -top-24 -right-16 w-80 h-80 rounded-full bg-[#D4AF37]/18 blur-3xl mk-orb" />
+      <div className="pointer-events-none fixed -bottom-24 left-1/3 w-96 h-96 rounded-full bg-[#2563EB]/14 blur-3xl mk-orb-slow" />
+
+      {/* Left luxury hospitality showcase panel */}
+      <div className="relative hidden lg:flex lg:col-span-7 overflow-hidden bg-[#070709] items-stretch">
         <img
           src={HERO_KITCHEN_IMAGE}
           alt="Mudassar Kitchen fine dining interior"
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover opacity-80"
+          className="w-full h-full object-cover opacity-75 scale-[1.02]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0D] via-[#0B0B0D]/45 to-[#0B0B0D]/30" />
-        <div className="absolute inset-0 flex flex-col justify-between p-12">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl border border-[#D4AF37]/50 bg-[#0B0B0D]/70 glass-panel flex items-center justify-center text-[#D4AF37]">
-              <UtensilsCrossed className="h-5 w-5" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#070709] via-[#070709]/45 to-[#070709]/35" />
+        <div className="absolute inset-0 flex flex-col justify-between p-10 xl:p-12">
+          <div className="flex items-center gap-3 glass-surface self-start px-4 py-2.5 rounded-2xl border-white/15 bg-black/45">
+            <div className="w-9 h-9 rounded-xl border border-[#D4AF37]/60 bg-[#D4AF37]/15 flex items-center justify-center text-[#F0D67D] shadow-[0_0_20px_-4px_rgba(212,175,55,0.5)]">
+              <UtensilsCrossed className="h-4 w-4" />
             </div>
-            <span className="font-display text-2xl font-semibold tracking-wider text-white">
-              MUDASSAR KITCHEN
-            </span>
+            <div>
+              <p className="font-display text-lg font-extrabold tracking-wider text-white leading-none">
+                MUDASSAR KITCHEN
+              </p>
+              <p className="text-[10px] tracking-[0.2em] uppercase text-[#F0D67D]/85 mt-1">
+                Internal Staff POS · 2026
+              </p>
+            </div>
           </div>
 
-          <div className="max-w-xl">
-            <h1 className="font-display text-5xl font-semibold text-white leading-[1.08] tracking-tight">
-              Precision Hospitality &amp; Kitchen Command.
+          <div className="max-w-lg glass-surface rounded-3xl p-7 border-white/12 bg-black/40">
+            <h1 className="font-display text-3xl xl:text-4xl font-extrabold text-white leading-[1.12] tracking-tight">
+              Luxury Hospitality &amp; Kitchen Command.
             </h1>
-            <p className="mt-4 text-base text-neutral-300 leading-relaxed">
-              Real-time point of sale, synchronized kitchen display, floor management, recipe-linked inventory deduction, and audited financial reporting — engineered for seamless service.
+            <p className="mt-3 text-sm text-neutral-300 leading-relaxed">
+              Synchronized front desk billing, live kitchen display, rider dispatch, recipe-linked stock control, and executive analytics inside one private workspace.
             </p>
-            <div className="mt-8 flex items-center gap-4 text-xs text-neutral-300 tracking-wide">
+            <div className="mt-5 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#F0D67D]/90 tracking-wide">
               <span>Role-Based Access</span>
               <span aria-hidden="true">·</span>
-              <span>Live KDS Sync</span>
+              <span>Live KDS Priority</span>
               <span aria-hidden="true">·</span>
-              <span>Thermal &amp; A4 Billing</span>
+              <span>Delivery Dispatch</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Right login / restriction panel */}
-      <div className="lg:col-span-5 flex flex-col justify-between p-6 sm:p-10 lg:p-14">
+      {/* Right glassmorphic sign-in panel */}
+      <div className="relative z-10 lg:col-span-5 flex flex-col justify-between p-6 sm:p-10 lg:p-12">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 lg:hidden">
-            <div className="w-9 h-9 rounded-xl border border-[#D4AF37]/50 bg-[#D4AF37]/10 flex items-center justify-center text-[#D4AF37]">
+            <div className="w-9 h-9 rounded-xl border border-[#D4AF37]/55 bg-[#D4AF37]/15 flex items-center justify-center text-[#D4AF37]">
               <UtensilsCrossed className="h-4 w-4" />
             </div>
-            <span className="font-display text-xl font-semibold tracking-wide">
+            <span className="font-display text-lg font-extrabold tracking-wide">
               MUDASSAR KITCHEN
             </span>
           </div>
-          <div className="hidden lg:block text-xs text-neutral-500 dark:text-neutral-400">
-            Private Management Portal
-          </div>
+          <span className="hidden lg:inline-block text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500 dark:text-neutral-400">
+            Private Staff Portal
+          </span>
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-lg border border-black/10 dark:border-white/12 text-neutral-600 dark:text-neutral-300 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+            className="p-2 rounded-xl glass-surface text-neutral-700 dark:text-neutral-200 hover:border-[#D4AF37]/50 transition-colors cursor-pointer"
             aria-label="Toggle theme"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -83,23 +92,23 @@ export function LoginView() {
         </div>
 
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-md mx-auto my-12"
+          initial={{ opacity: 0, y: 16, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+          className="w-full max-w-md mx-auto my-10"
         >
           {accessState === 'unauthorized' || accessState === 'disabled' ? (
-            <div className="rounded-2xl border border-[#E63946]/30 bg-white dark:bg-[#121216] p-8 shadow-xl">
-              <div className="w-11 h-11 rounded-xl bg-[#E63946]/12 text-[#E63946] flex items-center justify-center mb-5">
+            <div className="rounded-3xl glass-surface border-[#E63946]/35 p-7 sm:p-8 shadow-2xl">
+              <div className="w-11 h-11 rounded-2xl bg-[#E63946]/14 text-[#E63946] flex items-center justify-center mb-5">
                 <ShieldAlert className="h-5 w-5" />
               </div>
-              <h2 className="font-display text-3xl font-semibold tracking-tight">
+              <h2 className="font-display text-2xl font-extrabold tracking-tight">
                 {accessState === 'disabled' ? 'Account Suspended' : 'Access Restricted'}
               </h2>
               <p className="mt-2.5 text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
                 {accessState === 'disabled'
                   ? `Your staff account (${firebaseUser?.email}) has been disabled by the restaurant Owner.`
-                  : `Signed in as ${firebaseUser?.email || 'guest'}. This private management system does not allow public registration. Please ask the Owner to invite your Google email in Staff Management.`}
+                  : `Signed in as ${firebaseUser?.email || 'guest'}. This internal POS system does not allow public access. Ask the Owner to invite your Google email in Staff Management.`}
               </p>
               {authError && (
                 <p className="mt-3 text-xs text-[#E63946] break-words">{authError}</p>
@@ -107,30 +116,30 @@ export function LoginView() {
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-black/12 dark:border-white/15 py-3 text-sm font-medium hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-black/12 dark:border-white/15 bg-white/50 dark:bg-white/[0.05] py-3 text-sm font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <LogOut className="h-4 w-4" />
                 Sign Out &amp; Switch Account
               </button>
             </div>
           ) : (
-            <div>
-              <div className="inline-flex items-center gap-2 text-xs font-medium text-[#9F7A13] dark:text-[#D4AF37] mb-3">
+            <div className="rounded-3xl glass-surface glow-border-gold p-7 sm:p-8">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#9F7A13] dark:text-[#F0D67D] mb-3">
                 <Lock className="h-3.5 w-3.5" />
                 <span>Authorized Staff Only</span>
               </div>
-              <h2 className="font-display text-4xl font-semibold tracking-tight">
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
                 Sign in to POS
               </h2>
-              <p className="mt-2.5 text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                Use your authorized Google account to enter the MUDASSAR KITCHEN operations suite. Role permissions are enforced automatically.
+              <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                Enter your approved Google account to access billing, dining floor, delivery dispatch, and kitchen operations.
               </p>
 
               <button
                 type="button"
                 onClick={() => void handleSignIn()}
                 disabled={signingIn}
-                className="mt-8 w-full gold-btn py-3.5 px-5 rounded-xl text-sm font-semibold flex items-center justify-center gap-3 transition-transform active:scale-[0.98] cursor-pointer disabled:opacity-60"
+                className="mt-7 w-full gold-btn py-3.5 px-5 rounded-xl text-sm font-bold flex items-center justify-center gap-3 transition-transform active:scale-[0.98] cursor-pointer disabled:opacity-60"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -154,28 +163,28 @@ export function LoginView() {
               </button>
 
               {authError && (
-                <div className="mt-4 rounded-xl border border-[#E63946]/30 bg-[#E63946]/10 px-4 py-3 text-xs text-[#E63946]">
+                <div className="mt-4 rounded-xl border border-[#E63946]/35 bg-[#E63946]/10 px-4 py-3 text-xs text-[#E63946]">
                   {authError}
                 </div>
               )}
 
-              <div className="mt-8 pt-6 border-t border-black/[0.08] dark:border-white/[0.08] grid grid-cols-2 gap-4 text-xs text-neutral-500 dark:text-neutral-400">
+              <div className="mt-7 pt-5 border-t border-black/[0.08] dark:border-white/[0.09] grid grid-cols-2 gap-4 text-xs text-neutral-500 dark:text-neutral-400">
                 <div>
-                  <p className="font-semibold text-[#111114] dark:text-neutral-200">Security Model</p>
-                  <p className="mt-0.5">No public sign-up. Owner-approved accounts only.</p>
+                  <p className="font-bold text-[#0E0F14] dark:text-neutral-200">Security Model</p>
+                  <p className="mt-0.5">Owner-invited accounts only.</p>
                 </div>
                 <div>
-                  <p className="font-semibold text-[#111114] dark:text-neutral-200">Roles Enforced</p>
-                  <p className="mt-0.5">Owner · Manager · Cashier · Kitchen Staff</p>
+                  <p className="font-bold text-[#0E0F14] dark:text-neutral-200">Enforced Roles</p>
+                  <p className="mt-0.5">Owner · Manager · Cashier · Kitchen</p>
                 </div>
               </div>
             </div>
           )}
         </motion.div>
 
-        <div className="text-xs text-neutral-500 dark:text-neutral-500 flex items-center justify-between">
+        <div className="text-[11px] text-neutral-500 flex items-center justify-between gap-2">
           <span>© {new Date().getFullYear()} MUDASSAR KITCHEN</span>
-          <span>Secured with Cloud Firestore</span>
+          <span>Cloud Firestore Secured</span>
         </div>
       </div>
     </div>

@@ -14,11 +14,14 @@ import {
 } from 'firebase/firestore';
 import { db, generateSafeId, handleFirestoreError, OperationType, stripUndefined } from '../lib/firebase';
 import { logAudit } from '../lib/audit';
+import { DEFAULT_DISCOUNT_SETTINGS } from '../lib/discounts';
+import { syncOrderTracking } from '../lib/publicStore';
 import { useAuth } from './AuthContext';
 import {
   AuditLog,
   Category,
   Customer,
+  CustomerAccount,
   DiningTable,
   Expense,
   Ingredient,
@@ -47,6 +50,7 @@ const DEFAULT_SETTINGS: RestaurantSettings = {
   receiptFooter: 'Thank you for dining with MUDASSAR KITCHEN. Visit us again soon.',
   thermalWidth: '80mm',
   defaultTheme: 'dark',
+  ...DEFAULT_DISCOUNT_SETTINGS,
 };
 
 interface DataContextValue {
@@ -60,6 +64,7 @@ interface DataContextValue {
   suppliers: Supplier[];
   expenses: Expense[];
   customers: Customer[];
+  customerAccounts: CustomerAccount[];
   shifts: Shift[];
   activeShift: Shift | null;
   staffUsers: UserProfile[];
@@ -72,7 +77,9 @@ interface DataContextValue {
     finalizeNow?: boolean
   ) => Promise<Order>;
   updateOrderStatus: (orderId: string, nextStatus: OrderStatus, reason?: string) => Promise<void>;
+  updateOrderMeta: (orderId: string, patch: { riderName?: string; riderPhone?: string; isPriority?: boolean; notes?: string }) => Promise<void>;
   completeOrderPayment: (orderId: string, paymentPatch: Partial<Order>) => Promise<void>;
+  refundOrder: (orderId: string, reason: string) => Promise<void>;
   saveSettings: (patch: Partial<RestaurantSettings>) => Promise<void>;
   openShift: (openingFloat: number, notes?: string) => Promise<void>;
   closeShift: (shiftId: string, closingCash: number, notes?: string) => Promise<void>;
@@ -92,6 +99,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customerAccounts, setCustomerAccounts] = useState<CustomerAccount[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [staffUsers, setStaffUsers] = useState<UserProfile[]>([]);
   const [staffInvites, setStaffInvites] = useState<StaffInvite[]>([]);
@@ -145,7 +153,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // Products
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'products'), where('available', 'in', [true, false]), limit(250)),
+        query(collection(db, 'products'), where('available', 'in', [true, false]), limit(400)),
         (snap) => {
           const list = snap.docs.map((d) => ({ ...(d.data() as Omit<Product, 'id'>), id: d.id }));
           list.sort((a, b) => a.name.localeCompare(b.name));
@@ -177,8 +185,18 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       onSnapshot(
         query(
           collection(db, 'orders'),
-          where('status', 'in', ['held', 'new', 'preparing', 'ready', 'completed', 'cancelled']),
-          limit(200)
+          where('status', 'in', [
+            'held',
+            'new',
+            'confirmed',
+            'preparing',
+            'ready',
+            'out_for_delivery',
+            'delivered',
+            'completed',
+            'cancelled',
+          ]),
+          limit(250)
         ),
         (snap) => {
           const list = snap.docs.map((d) => ({ ...(d.data() as Omit<Order, 'id'>), id: d.id }));
@@ -301,6 +319,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             setStaffUsers(list);
           },
           (err) => handleFirestoreError(err, OperationType.LIST, 'users')
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'customerAccounts'), where('uid', '>=', ''), limit(250)),
+          (snap) => {
+            const list = snap.docs.map((d) => d.data() as CustomerAccount);
+            setCustomerAccounts(list);
+          },
+          (err) => handleFirestoreError(err, OperationType.LIST, 'customerAccounts')
         )
       );
     }
@@ -548,6 +577,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         await deductInventoryForOrder(orderId, finalOrder);
       }
 
+      void syncOrderTracking(finalOrder, finalOrder.status);
+
       void logAudit(
         profile,
         finalizeNow ? 'order_paid' : existingOrderId ? 'order_updated' : 'order_created',
@@ -588,8 +619,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         }
         await batch.commit();
 
-        if (nextStatus === 'completed' && target && !target.inventoryDeducted) {
+        if ((nextStatus === 'completed' || nextStatus === 'delivered') && target && !target.inventoryDeducted) {
           await deductInventoryForOrder(orderId, target);
+        }
+        if (target) {
+          void syncOrderTracking(target, nextStatus);
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
@@ -604,6 +638,28 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       );
     },
     [profile, orders, deductInventoryForOrder]
+  );
+
+  const updateOrderMeta = useCallback(
+    async (
+      orderId: string,
+      patch: { riderName?: string; riderPhone?: string; isPriority?: boolean; notes?: string }
+    ) => {
+      if (!profile) return;
+      const safePatch = stripUndefined({
+        ...(patch.riderName !== undefined ? { riderName: patch.riderName.trim().slice(0, 120) } : {}),
+        ...(patch.riderPhone !== undefined ? { riderPhone: patch.riderPhone.trim().slice(0, 40) } : {}),
+        ...(patch.isPriority !== undefined ? { isPriority: Boolean(patch.isPriority) } : {}),
+        ...(patch.notes !== undefined ? { notes: patch.notes.trim().slice(0, 500) } : {}),
+        updatedAt: serverTimestamp(),
+      });
+      try {
+        await updateDoc(doc(db, 'orders', orderId), safePatch);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
+      }
+    },
+    [profile]
   );
 
   const completeOrderPayment = useCallback(
@@ -653,12 +709,50 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         if (!target.inventoryDeducted) {
           await deductInventoryForOrder(orderId, merged);
         }
+        void syncOrderTracking(merged, 'completed');
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
       }
       void logAudit(profile, 'order_settled', 'POS', `Settled ${target.orderNumber}`, orderId);
     },
     [profile, orders, activeShift, deductInventoryForOrder]
+  );
+
+  const refundOrder = useCallback(
+    async (orderId: string, reason: string) => {
+      if (!profile) return;
+      const target = orders.find((o) => o.id === orderId);
+      if (!target) return;
+      try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'orders', orderId), {
+          status: 'cancelled',
+          paymentStatus: 'refunded',
+          cancelledReason: (reason || 'Refunded by staff').slice(0, 300),
+          updatedAt: serverTimestamp(),
+        });
+        if (target.tableId) {
+          batch.update(doc(db, 'tables', target.tableId), {
+            status: 'available',
+            currentOrderId: '',
+            currentOrderNumber: '',
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+        void syncOrderTracking(target, 'cancelled');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
+      }
+      void logAudit(
+        profile,
+        'order_refunded',
+        'Orders',
+        `Refunded ${target.orderNumber}: ${reason || 'Refunded by staff'}`,
+        orderId
+      );
+    },
+    [profile, orders]
   );
 
   const saveSettings = useCallback(
@@ -677,6 +771,18 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         receiptFooter: settings.receiptFooter || '',
         thermalWidth: settings.thermalWidth || '80mm',
         defaultTheme: settings.defaultTheme || 'dark',
+        serviceChargeEnabled: settings.serviceChargeEnabled ?? DEFAULT_DISCOUNT_SETTINGS.serviceChargeEnabled,
+        serviceChargePercent: settings.serviceChargePercent ?? DEFAULT_DISCOUNT_SETTINGS.serviceChargePercent,
+        deliveryChargeAmount: settings.deliveryChargeAmount ?? DEFAULT_DISCOUNT_SETTINGS.deliveryChargeAmount,
+        welcomeDiscountEnabled: settings.welcomeDiscountEnabled ?? DEFAULT_DISCOUNT_SETTINGS.welcomeDiscountEnabled,
+        welcomeDiscountPercent: settings.welcomeDiscountPercent ?? DEFAULT_DISCOUNT_SETTINGS.welcomeDiscountPercent,
+        tier10kEnabled: settings.tier10kEnabled ?? DEFAULT_DISCOUNT_SETTINGS.tier10kEnabled,
+        tier10kMin: settings.tier10kMin ?? DEFAULT_DISCOUNT_SETTINGS.tier10kMin,
+        tier10kPercent: settings.tier10kPercent ?? DEFAULT_DISCOUNT_SETTINGS.tier10kPercent,
+        tier20kEnabled: settings.tier20kEnabled ?? DEFAULT_DISCOUNT_SETTINGS.tier20kEnabled,
+        tier20kMin: settings.tier20kMin ?? DEFAULT_DISCOUNT_SETTINGS.tier20kMin,
+        tier20kPercent: settings.tier20kPercent ?? DEFAULT_DISCOUNT_SETTINGS.tier20kPercent,
+        allowDiscountStacking: settings.allowDiscountStacking ?? DEFAULT_DISCOUNT_SETTINGS.allowDiscountStacking,
         ...patch,
         updatedAt: serverTimestamp(),
       });
@@ -760,6 +866,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       suppliers,
       expenses,
       customers,
+      customerAccounts,
       shifts,
       activeShift,
       staffUsers,
@@ -768,7 +875,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       loading,
       createOrUpdateOrder,
       updateOrderStatus,
+      updateOrderMeta,
       completeOrderPayment,
+      refundOrder,
       saveSettings,
       openShift,
       closeShift,
@@ -784,6 +893,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       suppliers,
       expenses,
       customers,
+      customerAccounts,
       shifts,
       activeShift,
       staffUsers,
@@ -792,7 +902,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       loading,
       createOrUpdateOrder,
       updateOrderStatus,
+      updateOrderMeta,
       completeOrderPayment,
+      refundOrder,
       saveSettings,
       openShift,
       closeShift,

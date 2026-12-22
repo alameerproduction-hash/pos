@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext';
 import { logAudit } from '../lib/audit';
 import { db, generateSafeId, handleFirestoreError, OperationType, stripUndefined } from '../lib/firebase';
 import { formatCurrency } from '../lib/format';
+import { initializeStarterCatalog } from '../lib/seed';
 import {
   BUILTIN_DISH_IMAGES,
   Category,
@@ -37,6 +38,7 @@ export function MenuPage() {
   const [tab, setTab] = useState<'products' | 'categories'>('products');
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('all');
+  const [seeding, setSeeding] = useState(false);
 
   // Product modal
   const [prodModalOpen, setProdModalOpen] = useState(false);
@@ -49,6 +51,8 @@ export function MenuPage() {
   const [pSku, setPSku] = useState('');
   const [pImage, setPImage] = useState(BUILTIN_DISH_IMAGES[0].url);
   const [pAvailable, setPAvailable] = useState(true);
+  const [pPopular, setPPopular] = useState(false);
+  const [pRecommended, setPRecommended] = useState(false);
   const [pVariants, setPVariants] = useState<ProductVariant[]>([]);
   const [pAddOns, setPAddOns] = useState<ProductAddOn[]>([]);
   const [pRecipe, setPRecipe] = useState<RecipeItem[]>([]);
@@ -80,6 +84,8 @@ export function MenuPage() {
     setPSku('');
     setPImage(BUILTIN_DISH_IMAGES[0].url);
     setPAvailable(true);
+    setPPopular(false);
+    setPRecommended(false);
     setPVariants([]);
     setPAddOns([]);
     setPRecipe([]);
@@ -96,6 +102,8 @@ export function MenuPage() {
     setPSku(p.sku || '');
     setPImage(p.imageUrl || '');
     setPAvailable(p.available);
+    setPPopular(Boolean(p.popular));
+    setPRecommended(Boolean(p.recommended));
     setPVariants(p.variants || []);
     setPAddOns(p.addOns || []);
     setPRecipe(p.recipe || []);
@@ -124,6 +132,8 @@ export function MenuPage() {
       imageUrl: pImage.trim().slice(0, 500),
       sku: pSku.trim().slice(0, 40),
       available: pAvailable,
+      popular: pPopular,
+      recommended: pRecommended,
       variants: cleanVariants,
       addOns: cleanAddOns,
       recipe: cleanRecipe,
@@ -316,12 +326,36 @@ export function MenuPage() {
             <EmptyState
               icon={BookOpen}
               title="No menu items yet"
-              description="Add categories first, then create dishes with pricing, variants, and linked recipes."
+              description="Add dishes manually or load the complete 14-category starter catalog with editable sample PKR prices."
               action={
-                <button type="button" onClick={openAddProduct} className={btnPrimaryClass}>
-                  <Plus className="h-4 w-4" />
-                  Add First Dish
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={seeding}
+                    onClick={async () => {
+                      setSeeding(true);
+                      try {
+                        const res = await initializeStarterCatalog();
+                        notify(
+                          '14-category catalog loaded',
+                          'success',
+                          `${res.categoriesCount} categories & ${res.productsCount} sample dishes created.`
+                        );
+                      } catch (err) {
+                        notify('Failed to load catalog', 'error', err instanceof Error ? err.message : undefined);
+                      } finally {
+                        setSeeding(false);
+                      }
+                    }}
+                    className={btnSecondaryClass}
+                  >
+                    {seeding ? 'Loading…' : 'Load 14-Category Catalog'}
+                  </button>
+                  <button type="button" onClick={openAddProduct} className={btnPrimaryClass}>
+                    <Plus className="h-4 w-4" />
+                    Add First Dish
+                  </button>
+                </div>
               }
             />
           ) : (
@@ -480,6 +514,18 @@ export function MenuPage() {
               <select value={pAvailable ? 'yes' : 'no'} onChange={(e) => setPAvailable(e.target.value === 'yes')} className={inputClass}>
                 <option value="yes">Available</option>
                 <option value="no">Unavailable</option>
+              </select>
+            </Field>
+            <Field label="Popular Highlight">
+              <select value={pPopular ? 'yes' : 'no'} onChange={(e) => setPPopular(e.target.value === 'yes')} className={inputClass}>
+                <option value="no">Standard</option>
+                <option value="yes">Signature / Popular Pick</option>
+              </select>
+            </Field>
+            <Field label="Chef Recommended">
+              <select value={pRecommended ? 'yes' : 'no'} onChange={(e) => setPRecommended(e.target.value === 'yes')} className={inputClass}>
+                <option value="no">Standard</option>
+                <option value="yes">Recommended Pick</option>
               </select>
             </Field>
           </div>

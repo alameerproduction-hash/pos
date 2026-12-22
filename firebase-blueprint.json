@@ -60,6 +60,8 @@
         "costPrice": { "type": "number" },
         "imageUrl": { "type": "string", "maxLength": 500 },
         "available": { "type": "boolean" },
+        "popular": { "type": "boolean" },
+        "recommended": { "type": "boolean" },
         "sku": { "type": "string", "maxLength": 40 },
         "variants": { "type": "array" },
         "addOns": { "type": "array" },
@@ -68,6 +70,36 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "categoryId", "categoryName", "price", "costPrice", "available", "createdAt", "updatedAt"]
+    },
+    "CustomerAccount": {
+      "title": "CustomerAccount",
+      "description": "Optional online customer profile isolated from staff accounts",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "savedAddresses": { "type": "array" },
+        "welcomeDiscountUsed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "welcomeDiscountUsed", "createdAt", "updatedAt"]
+    },
+    "OrderTracking": {
+      "title": "OrderTracking",
+      "description": "Non-PII single-document live status tracker for guest and online customers",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["held", "new", "confirmed", "preparing", "ready", "out_for_delivery", "delivered", "completed", "cancelled"] },
+        "orderType": { "type": "string", "enum": ["dine_in", "takeaway", "delivery"] },
+        "grandTotal": { "type": "number" },
+        "itemCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "status", "orderType", "grandTotal", "itemCount", "updatedAt"]
     },
     "DiningTable": {
       "title": "DiningTable",
@@ -92,18 +124,25 @@
         "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
         "orderNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
         "orderType": { "type": "string", "enum": ["dine_in", "takeaway", "delivery"] },
-        "status": { "type": "string", "enum": ["held", "new", "preparing", "ready", "completed", "cancelled"] },
+        "orderSource": { "type": "string", "enum": ["pos", "online"] },
+        "status": { "type": "string", "enum": ["held", "new", "confirmed", "preparing", "ready", "out_for_delivery", "delivered", "completed", "cancelled"] },
         "paymentStatus": { "type": "string", "enum": ["unpaid", "paid", "refunded"] },
         "tableId": { "type": "string", "maxLength": 128 },
         "tableName": { "type": "string", "maxLength": 60 },
         "customerId": { "type": "string", "maxLength": 128 },
+        "customerAuthUid": { "type": "string", "maxLength": 128 },
         "customerName": { "type": "string", "maxLength": 120 },
         "customerPhone": { "type": "string", "maxLength": 40 },
+        "deliveryAddress": { "type": "string", "maxLength": 300 },
         "items": { "type": "array" },
         "payments": { "type": "array" },
         "subtotal": { "type": "number" },
         "itemDiscountTotal": { "type": "number" },
         "orderDiscount": { "type": "number" },
+        "discountLabel": { "type": "string", "maxLength": 120 },
+        "discountPercent": { "type": "number" },
+        "serviceChargeAmount": { "type": "number" },
+        "deliveryChargeAmount": { "type": "number" },
         "taxRate": { "type": "number" },
         "taxAmount": { "type": "number" },
         "grandTotal": { "type": "number" },
@@ -112,12 +151,16 @@
         "changeDue": { "type": "number" },
         "notes": { "type": "string", "maxLength": 500 },
         "cancelledReason": { "type": "string", "maxLength": 300 },
+        "riderName": { "type": "string", "maxLength": 120 },
+        "riderPhone": { "type": "string", "maxLength": 40 },
+        "isPriority": { "type": "boolean" },
         "cashierId": { "type": "string", "maxLength": 128 },
         "cashierName": { "type": "string", "maxLength": 120 },
         "shiftId": { "type": "string", "maxLength": 128 },
         "inventoryDeducted": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["invoiceNumber", "orderNumber", "orderType", "status", "paymentStatus", "items", "subtotal", "grandTotal", "cashierId", "cashierName", "createdAt", "updatedAt"]
     },
@@ -261,6 +304,18 @@
         "receiptFooter": { "type": "string", "maxLength": 240 },
         "thermalWidth": { "type": "string", "enum": ["80mm", "58mm", "a4"] },
         "defaultTheme": { "type": "string", "enum": ["dark", "light"] },
+        "serviceChargeEnabled": { "type": "boolean" },
+        "serviceChargePercent": { "type": "number" },
+        "deliveryChargeAmount": { "type": "number" },
+        "welcomeDiscountEnabled": { "type": "boolean" },
+        "welcomeDiscountPercent": { "type": "number" },
+        "tier10kEnabled": { "type": "boolean" },
+        "tier10kMin": { "type": "number" },
+        "tier10kPercent": { "type": "number" },
+        "tier20kEnabled": { "type": "boolean" },
+        "tier20kMin": { "type": "number" },
+        "tier20kPercent": { "type": "number" },
+        "allowDiscountStacking": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "currency", "timezone", "taxEnabled", "taxRate", "invoicePrefix", "nextInvoiceSeq", "updatedAt"]
@@ -287,9 +342,17 @@
       "schema": { "$ref": "#/entities/DiningTable" },
       "description": "Visual dining room table definitions and live occupancy"
     },
+    "/customerAccounts/{custUid}": {
+      "schema": { "$ref": "#/entities/CustomerAccount" },
+      "description": "Optional online customer accounts isolated from staff RBAC"
+    },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Live POS and KDS orders"
+      "description": "Live POS, KDS, and online customer orders"
+    },
+    "/orderTracking/{trackId}": {
+      "schema": { "$ref": "#/entities/OrderTracking" },
+      "description": "Non-PII single-document live status tracker"
     },
     "/inventory/{ingredientId}": {
       "schema": { "$ref": "#/entities/Ingredient" },

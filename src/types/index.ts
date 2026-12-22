@@ -3,7 +3,17 @@ import { Timestamp } from 'firebase/firestore';
 export type UserRole = 'owner' | 'manager' | 'cashier' | 'kitchen';
 export type AccountStatus = 'active' | 'disabled';
 export type OrderType = 'dine_in' | 'takeaway' | 'delivery';
-export type OrderStatus = 'held' | 'new' | 'preparing' | 'ready' | 'completed' | 'cancelled';
+export type OrderSource = 'pos' | 'online';
+export type OrderStatus =
+  | 'held'
+  | 'new'
+  | 'confirmed'
+  | 'preparing'
+  | 'ready'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'completed'
+  | 'cancelled';
 export type PaymentStatus = 'unpaid' | 'paid' | 'refunded';
 export type PaymentMethod = 'cash' | 'card' | 'bank_transfer';
 export type TableStatus = 'available' | 'occupied' | 'reserved';
@@ -27,6 +37,8 @@ export type InventoryLogType =
 export type PageRoute =
   | 'dashboard'
   | 'pos'
+  | 'orders'
+  | 'delivery'
   | 'kds'
   | 'tables'
   | 'menu'
@@ -45,6 +57,17 @@ export interface UserProfile {
   role: UserRole;
   status: AccountStatus;
   joiningDate?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface CustomerAccount {
+  uid: string;
+  fullName: string;
+  email?: string;
+  phone?: string;
+  savedAddresses?: string[];
+  welcomeDiscountUsed: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -100,6 +123,8 @@ export interface Product {
   costPrice: number;
   imageUrl?: string;
   available: boolean;
+  popular?: boolean;
+  recommended?: boolean;
   sku?: string;
   variants?: ProductVariant[];
   addOns?: ProductAddOn[];
@@ -130,7 +155,7 @@ export interface OrderItem {
   variantName?: string;
   variantDelta?: number;
   addOns?: { name: string; price: number }[];
-  itemDiscount: number; // fixed currency amount per line
+  itemDiscount: number;
   note?: string;
   lineTotal: number;
 }
@@ -146,18 +171,25 @@ export interface Order {
   invoiceNumber: string;
   orderNumber: string;
   orderType: OrderType;
+  orderSource?: OrderSource;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   tableId?: string;
   tableName?: string;
   customerId?: string;
+  customerAuthUid?: string;
   customerName?: string;
   customerPhone?: string;
+  deliveryAddress?: string;
   items: OrderItem[];
   payments?: PaymentEntry[];
   subtotal: number;
   itemDiscountTotal?: number;
   orderDiscount?: number;
+  discountLabel?: string;
+  discountPercent?: number;
+  serviceChargeAmount?: number;
+  deliveryChargeAmount?: number;
   taxRate?: number;
   taxAmount?: number;
   grandTotal: number;
@@ -166,6 +198,9 @@ export interface Order {
   changeDue?: number;
   notes?: string;
   cancelledReason?: string;
+  riderName?: string;
+  riderPhone?: string;
+  isPriority?: boolean;
   cashierId: string;
   cashierName: string;
   shiftId?: string;
@@ -173,6 +208,15 @@ export interface Order {
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
   completedAt?: Timestamp;
+}
+
+export interface OrderTracking {
+  orderNumber: string;
+  status: OrderStatus;
+  orderType: OrderType;
+  grandTotal: number;
+  itemCount: number;
+  updatedAt?: Timestamp;
 }
 
 export interface Ingredient {
@@ -285,6 +329,18 @@ export interface RestaurantSettings {
   receiptFooter?: string;
   thermalWidth?: ThermalWidth;
   defaultTheme?: 'dark' | 'light';
+  serviceChargeEnabled?: boolean;
+  serviceChargePercent?: number;
+  deliveryChargeAmount?: number;
+  welcomeDiscountEnabled?: boolean;
+  welcomeDiscountPercent?: number;
+  tier10kEnabled?: boolean;
+  tier10kMin?: number;
+  tier10kPercent?: number;
+  tier20kEnabled?: boolean;
+  tier20kMin?: number;
+  tier20kPercent?: number;
+  allowDiscountStacking?: boolean;
   updatedAt?: Timestamp;
 }
 
@@ -292,6 +348,8 @@ export const ROLE_ROUTES: Record<UserRole, PageRoute[]> = {
   owner: [
     'dashboard',
     'pos',
+    'orders',
+    'delivery',
     'kds',
     'tables',
     'menu',
@@ -305,6 +363,8 @@ export const ROLE_ROUTES: Record<UserRole, PageRoute[]> = {
   manager: [
     'dashboard',
     'pos',
+    'orders',
+    'delivery',
     'kds',
     'tables',
     'menu',
@@ -313,8 +373,8 @@ export const ROLE_ROUTES: Record<UserRole, PageRoute[]> = {
     'customers',
     'reports',
   ],
-  cashier: ['pos', 'tables', 'customers', 'kds'],
-  kitchen: ['kds'],
+  cashier: ['pos', 'orders', 'delivery', 'tables', 'customers', 'kds'],
+  kitchen: ['kds', 'orders'],
 };
 
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -322,6 +382,21 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   manager: 'Manager',
   cashier: 'Cashier',
   kitchen: 'Kitchen Staff',
+};
+
+export const ORDER_STATUS_META: Record<
+  OrderStatus,
+  { label: string; tone: 'neutral' | 'blue' | 'amber' | 'green' | 'red' | 'gold' }
+> = {
+  held: { label: 'Held', tone: 'neutral' },
+  new: { label: 'New Order', tone: 'blue' },
+  confirmed: { label: 'Confirmed', tone: 'gold' },
+  preparing: { label: 'Preparing', tone: 'amber' },
+  ready: { label: 'Ready', tone: 'green' },
+  out_for_delivery: { label: 'Out for Delivery', tone: 'blue' },
+  delivered: { label: 'Delivered', tone: 'green' },
+  completed: { label: 'Completed', tone: 'green' },
+  cancelled: { label: 'Cancelled', tone: 'red' },
 };
 
 export const EXPENSE_CATEGORIES: ExpenseCategory[] = [

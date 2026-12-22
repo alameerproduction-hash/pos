@@ -123,6 +123,12 @@ export function ReceiptModal({
                   <span>{order.customerName}</span>
                 </div>
               )}
+              {order.deliveryAddress && (
+                <div className="pt-1 text-[10px] text-neutral-700 col-span-2">
+                  <span className="font-semibold">Address: </span>
+                  <span>{order.deliveryAddress}</span>
+                </div>
+              )}
             </div>
 
             <table className="w-full border-collapse font-mono">
@@ -166,10 +172,22 @@ export function ReceiptModal({
               </div>
               {((order.itemDiscountTotal ?? 0) + (order.orderDiscount ?? 0)) > 0 && (
                 <div className="flex justify-between">
-                  <span>Discount</span>
+                  <span>{order.discountLabel || 'Discount'}</span>
                   <span>
                     -{formatCurrency((order.itemDiscountTotal ?? 0) + (order.orderDiscount ?? 0), currency)}
                   </span>
+                </div>
+              )}
+              {(order.serviceChargeAmount ?? 0) > 0 && (
+                <div className="flex justify-between">
+                  <span>Service Charge</span>
+                  <span>{formatCurrency(order.serviceChargeAmount ?? 0, currency)}</span>
+                </div>
+              )}
+              {(order.deliveryChargeAmount ?? 0) > 0 && (
+                <div className="flex justify-between">
+                  <span>Delivery Charge</span>
+                  <span>{formatCurrency(order.deliveryChargeAmount ?? 0, currency)}</span>
                 </div>
               )}
               {(order.taxAmount ?? 0) > 0 && (
